@@ -1046,6 +1046,37 @@ function getPetStageWidth(): number {
   return Math.max(1, raw);
 }
 
+let lastAgentBubbleBounds = '';
+let bubbleBoundsSyncInFlight = false;
+let bubbleBoundsSyncQueued = false;
+
+function syncAgentBubbleHitRegions(): void {
+  if (!isTauriRuntime || !isWindowsPlatform() || !agentBubbleEl) return;
+  if (bubbleBoundsSyncInFlight) {
+    bubbleBoundsSyncQueued = true;
+    return;
+  }
+  const bounds = agentBubbleEl.classList.contains('hidden') ? [] :
+    [...agentBubbleEl.querySelectorAll<HTMLElement>('.agent-bubble[data-thread-id]:not(.leaving)')]
+      .map((el) => {
+        const rect = el.getBoundingClientRect();
+        return { threadId: el.dataset.threadId, left: Math.max(0, rect.left), top: Math.max(0, rect.top),
+          right: Math.min(window.innerWidth, rect.right), bottom: Math.min(window.innerHeight, rect.bottom) };
+      }).filter((rect) => rect.right > rect.left && rect.bottom > rect.top);
+  const serialized = JSON.stringify(bounds);
+  if (serialized === lastAgentBubbleBounds) return;
+  bubbleBoundsSyncInFlight = true;
+  void invoke('set_agent_bubble_bounds', { bounds }).then(() => {
+    lastAgentBubbleBounds = serialized;
+  }).catch(() => {}).finally(() => {
+    bubbleBoundsSyncInFlight = false;
+    if (bubbleBoundsSyncQueued) {
+      bubbleBoundsSyncQueued = false;
+      syncAgentBubbleHitRegions();
+    }
+  });
+}
+
 function applyAgentBubbleStackPosition(): {
   neededHeadroomLog: number;
   neededHorizLog: number;
@@ -1087,6 +1118,7 @@ function applyAgentBubbleStackPosition(): {
     ? Math.min(anchor.desiredBottomPx, maxSafeBottom)
     : anchor.desiredBottomPx;
   agentBubbleEl.style.setProperty('--agent-bubble-bottom', `${finalBottom}px`);
+  syncAgentBubbleHitRegions();
 
   return { neededHeadroomLog, neededHorizLog, visible };
 }
@@ -1289,7 +1321,16 @@ const agentCompanion = new AgentCompanionController({
     normalizeVolume(settings.soundVolume) > 0.001,
   isTypingBlocked: () => Boolean(fishingSnapshot.active || fishingController?.isActive() || treatModeActive),
   onLayoutChange: () => scheduleAgentBubbleLayout(),
+  onOpenConversation: isTauriRuntime && isWindowsPlatform()
+    ? async (threadId) => {
+        if (settings.clickThroughLocked && !altOverride) return;
+        if (privacyActive || treatModeActive || fishingSnapshot.active) return;
+        await invoke<void>('open_codex_conversation', { threadId });
+      }
+    : undefined,
 });
+
+agentBubbleEl?.addEventListener('animationend', () => scheduleAgentBubbleLayout());
 
 window.addEventListener('resize', () => {
   // Self-heal if native window shrank underneath stale bubble insets or transient px locks.
@@ -3557,6 +3598,11 @@ async function bootstrap(): Promise<void> {
 
   await listen<AgentCompanionEvent>('kuro-agent-event', (ev) => {
     agentCompanion.handleEvent(ev.payload);
+  });
+
+  await listen<string>('kuro-agent-bubble-tap', (ev) => {
+    if (settings.clickThroughLocked && !altOverride) return;
+    agentCompanion.activateConversation(ev.payload);
   });
 
   await listen<PetInteractionEvent>('kuro-pet-interaction', (ev) => {

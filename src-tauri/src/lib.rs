@@ -1,6 +1,7 @@
 #![recursion_limit = "256"]
 
 mod bubble_headroom;
+mod agent_bubble_navigation;
 mod cats;
 mod companion_hooks;
 mod config;
@@ -1268,6 +1269,7 @@ pub struct AppState {
     pub menu_open: Arc<AtomicBool>,
     pub menu_anchor_tray: Arc<AtomicBool>,
     tail_picker_bounds: Arc<Mutex<Option<TailPickerBounds>>>,
+    agent_bubble_bounds: Arc<Mutex<Vec<agent_bubble_navigation::BubbleBounds>>>,
     pub menu_creating: Arc<AtomicBool>,
     pub live_creating: Arc<AtomicBool>,
     pub menu_close_gen: Arc<AtomicU64>,
@@ -3036,6 +3038,16 @@ fn set_menu_open(state: State<'_, AppState>, open: bool) {
 #[tauri::command]
 fn set_tail_picker_bounds(state: State<'_, AppState>, bounds: Option<TailPickerBounds>) {
     *state.tail_picker_bounds.lock().unwrap() = bounds;
+}
+
+#[tauri::command]
+fn set_agent_bubble_bounds(state: State<'_, AppState>, bounds: Vec<agent_bubble_navigation::BubbleBounds>) {
+    *state.agent_bubble_bounds.lock().unwrap() = bounds.into_iter().filter(|b| b.valid()).take(4).collect();
+}
+
+#[tauri::command]
+fn open_codex_conversation(thread_id: String) -> Result<(), String> {
+    agent_bubble_navigation::open_conversation(&thread_id)
 }
 
 #[tauri::command]
@@ -7340,6 +7352,7 @@ fn start_hit_test_loop(
     paused_guard: Arc<AtomicBool>,
 ) {
     let tail_picker_bounds = app.state::<AppState>().tail_picker_bounds.clone();
+    let agent_bubble_bounds = app.state::<AppState>().agent_bubble_bounds.clone();
     let peek_edge_state = app.state::<AppState>().peek_edge.clone();
     let treat_active = app.state::<AppState>().treat_active.clone();
     let fishing_active = app.state::<AppState>().fishing_active.clone();
@@ -7373,6 +7386,8 @@ fn start_hit_test_loop(
         let mut win_lbtn_was_down = false;
         #[cfg(windows)]
         let mut win_press_start: Option<(i32, i32, Instant)> = None;
+        #[cfg(windows)]
+        let mut win_bubble_press_start: Option<(String, i32, i32, Instant)> = None;
         #[cfg(windows)]
         let mut win_cached_hwnd: isize = 0;
         #[cfg(windows)]
@@ -8184,6 +8199,11 @@ fn start_hit_test_loop(
             }
             let alt_override = input_hook::is_alt_pressed();
             let effective_locked = locked && !alt_override;
+            // DOM rects are relative to the full viewport, including bubble headroom.
+            let bubble_thread = agent_bubble_bounds.lock().unwrap().iter()
+                .find(|bounds| bounds.contains((cx - win_x) as f64 / sf.max(0.1), (cy - win_y) as f64 / sf.max(0.1)))
+                .map(|bounds| bounds.thread_id.clone());
+            let over_agent_bubble = bubble_thread.is_some() && !is_drag && !is_menu && !is_treat && !is_fishing;
 
             // Map window-relative (rx, ry) into exact pet-local (pet_rx, pet_ry):
             // - In 2D mode (and Win7 ULW), when the window hits a min floor larger than `base * scale`,
@@ -8224,6 +8244,7 @@ fn start_hit_test_loop(
             #[cfg(all(not(windows), not(target_os = "macos")))]
             let pointer_press_armed = false;
             let hover_fade_suppressed = is_drag
+                || over_agent_bubble
                 || pointer_press_armed
                 || is_menu
                 || is_banner
@@ -8285,7 +8306,26 @@ fn start_hit_test_loop(
             let win_drag_armed = {
                 let lbtn = input_hook::win_async_primary_button_down()
                     || input_hook::win_hook_left_button_down();
+                // WebView2 may swallow the first DOM click while unfocused. Emit a deduplicated
+                // bubble tap on release, and never arm the pet's native drag for a bubble press.
+                if !over_agent_bubble || effective_locked {
+                    win_bubble_press_start = None;
+                } else if !win_lbtn_was_down && lbtn {
+                    if win_our_hwnd_opt.map(|h| win_point_belongs_to_pet(cx, cy, h)).unwrap_or(false) {
+                        win_bubble_press_start = bubble_thread.clone().map(|id| (id, cx, cy, Instant::now()));
+                    }
+                } else if !lbtn {
+                    if let Some((id, px, py, started)) = win_bubble_press_start.take() {
+                        if bubble_thread.as_deref() == Some(id.as_str())
+                            && started.elapsed() <= Duration::from_millis(600)
+                            && ((cx - px) as f64).hypot((cy - py) as f64) < 6.0 {
+                            let _ = app.emit_to("main", "kuro-agent-bubble-tap", id);
+                        }
+                    }
+                }
                 if is_drag
+                    || over_agent_bubble
+                    || win_bubble_press_start.is_some()
                     || is_win7_ulw
                     || effective_locked
                     || hover_fade_active
@@ -8361,6 +8401,7 @@ fn start_hit_test_loop(
 
             #[cfg(not(target_os = "linux"))]
             let should_ignore = if is_drag
+                || (over_agent_bubble && !effective_locked)
                 || win_drag_armed
                 || over_banner
                 || over_tail_picker
@@ -8575,6 +8616,7 @@ fn start_hit_test_loop(
             sleep_ms = if mac_drag_armed || win_drag_armed {
                 12
             } else if near_window
+                || over_agent_bubble
                 || is_drag
                 || is_menu
                 || picker_bounds.is_some()
@@ -9501,6 +9543,7 @@ pub fn run() {
             menu_open,
             menu_anchor_tray: Arc::new(AtomicBool::new(false)),
             tail_picker_bounds: Arc::new(Mutex::new(None)),
+            agent_bubble_bounds: Arc::new(Mutex::new(Vec::new())),
             menu_creating,
             live_creating: Arc::new(AtomicBool::new(false)),
             menu_close_gen: Arc::new(AtomicU64::new(0)),
@@ -10031,6 +10074,8 @@ pub fn run() {
             preview_sound_volume,
             set_menu_open,
             set_tail_picker_bounds,
+            set_agent_bubble_bounds,
+            open_codex_conversation,
             save_tail_picker_selection,
             set_dragging,
             set_peek_edge,

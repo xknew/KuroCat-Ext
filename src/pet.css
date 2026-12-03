@@ -577,6 +577,18 @@ html.win7-ulw-mode .treat-hud-pill {
   animation: agentBubbleIn 0.18s ease-out;
 }
 
+.agent-bubble[data-thread-id]:not(.leaving) {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.agent-bubble[data-thread-id]:hover,
+.agent-bubble[data-thread-id]:focus-visible {
+  background: rgba(40, 44, 54, 0.97);
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
 .agent-bubble.hidden {
   display: none;
 }

@@ -1,5 +1,6 @@
 import { catAudio } from './audio';
 import { resolveDisplayLabel } from './agentCompanionLabel';
+import { resolveCodexThreadId } from './agentCompanionNavigation';
 
 export type AgentStatusKind = 'working' | 'thinking' | 'waiting' | 'done' | 'error' | 'idle';
 export type AgentActionKind =
@@ -76,6 +77,10 @@ interface SessionBubble {
   status: AgentStatusKind;
   autoType: boolean;
   ttlTimer: number | null;
+  threadId?: string;
+  ttlDeadline: number;
+  ttlRemaining: number;
+  pauseReasons: Set<string>;
 }
 
 interface SessionGuard {
@@ -142,6 +147,7 @@ export interface AgentCompanionOptions {
   /** Returns true when pet is busy in an exclusive activity (e.g. fishing / treat feeding) — keeps status bubble visible while pausing virtual typing & disruptive pet actions. */
   isTypingBlocked?: () => boolean;
   onLayoutChange?: () => void;
+  onOpenConversation?: (threadId: string) => Promise<void>;
 }
 
 export class AgentCompanionController {
@@ -151,6 +157,9 @@ export class AgentCompanionController {
   private readonly allowSound: () => boolean;
   private readonly isTypingBlocked?: () => boolean;
   private readonly onLayoutChange?: () => void;
+  private readonly onOpenConversation?: (threadId: string) => Promise<void>;
+  private lastOpenedThread = '';
+  private lastOpenedAt = -Infinity;
 
   private activeStatus: AgentStatusKind = 'idle';
   private privacyPaused = false;
@@ -183,6 +192,7 @@ export class AgentCompanionController {
     this.allowSound = opts.allowSound;
     this.isTypingBlocked = opts.isTypingBlocked;
     this.onLayoutChange = opts.onLayoutChange;
+    this.onOpenConversation = opts.onOpenConversation;
   }
 
   /** Re-sync synthetic typing immediately when entering/leaving fishing or treat feeding. */
@@ -255,6 +265,7 @@ export class AgentCompanionController {
     }
 
     const typingBlocked = Boolean(this.isTypingBlocked?.());
+    const threadId = this.onOpenConversation ? resolveCodexThreadId(ev.session, ev.source) : undefined;
     const target = this.privacyPaused || typingBlocked ? null : this.getTarget();
     const is3d = this.is3DTarget();
     const ttl = Math.max(1200, Math.min(300_000, ev.ttlMs ?? 6500));
@@ -263,7 +274,7 @@ export class AgentCompanionController {
       this.activeStatus = 'idle';
       this.dispatchAction(ev.action, target, is3d);
       if (ev.text) {
-        this.showBubble(sessionKey, displayLabel, ev.text, 'info', 'idle', false, ttl);
+        this.showBubble(sessionKey, displayLabel, ev.text, 'info', 'idle', false, ttl, threadId);
       }
       if (!this.privacyPaused && ev.sound && this.allowSound()) {
         this.playNoticeThrottled(ev.action === 'angry' ? 'error' : 'done');
@@ -283,6 +294,7 @@ export class AgentCompanionController {
           existing?.status ?? 'idle',
           existing?.autoType ?? false,
           ttl,
+          threadId,
         );
       } else {
         this.hideBubble(sessionKey);
@@ -306,6 +318,7 @@ export class AgentCompanionController {
           'working',
           wantAutoType,
           ev.ttlMs ?? 180_000,
+          threadId,
         );
         break;
       }
@@ -321,6 +334,7 @@ export class AgentCompanionController {
           'thinking',
           wantAutoType,
           ev.ttlMs ?? 180_000,
+          threadId,
         );
         break;
       }
@@ -335,6 +349,7 @@ export class AgentCompanionController {
           'waiting',
           false,
           ev.ttlMs ?? 180_000,
+          threadId,
         );
         if (!this.privacyPaused && ev.sound !== false && this.allowSound()) {
           this.playNoticeThrottled('waiting');
@@ -356,6 +371,7 @@ export class AgentCompanionController {
           'done',
           false,
           ev.ttlMs ?? 6_500,
+          threadId,
         );
         if (!this.privacyPaused && ev.sound !== false && this.allowSound()) {
           this.playNoticeThrottled('done');
@@ -372,6 +388,7 @@ export class AgentCompanionController {
           'error',
           false,
           ev.ttlMs ?? 8_500,
+          threadId,
         );
         if (!this.privacyPaused && ev.sound !== false && this.allowSound()) {
           this.playNoticeThrottled('error');
@@ -381,7 +398,7 @@ export class AgentCompanionController {
       default: {
         guard.doneAt = nowPerf;
         if (ev.text) {
-          this.showBubble(sessionKey, displayLabel, ev.text, 'info', 'idle', false, ev.ttlMs ?? 3_200);
+          this.showBubble(sessionKey, displayLabel, ev.text, 'info', 'idle', false, ev.ttlMs ?? 3_200, threadId);
         } else {
           this.hideBubble(sessionKey);
         }
@@ -598,7 +615,58 @@ export class AgentCompanionController {
     const text = document.createElement('span');
     text.className = 'agent-bubble-text';
     el.append(text);
+    el.addEventListener('click', (event) => {
+      if (!el.dataset.threadId) return;
+      event.stopPropagation();
+      this.activateConversation(el.dataset.threadId);
+    });
+    el.addEventListener('keydown', (event) => {
+      if (!el.dataset.threadId || (event.key !== 'Enter' && event.key !== ' ')) return;
+      event.preventDefault();
+      if (!event.repeat) this.activateConversation(el.dataset.threadId);
+    });
+    for (const name of ['mousedown', 'pointerdown', 'dblclick', 'contextmenu']) {
+      el.addEventListener(name, (event) => {
+        if (el.dataset.threadId) event.stopPropagation();
+      });
+    }
+    el.addEventListener('pointerenter', () => this.pauseTtl(el.dataset.threadId, 'hover', true));
+    el.addEventListener('pointerleave', () => this.pauseTtl(el.dataset.threadId, 'hover', false));
+    el.addEventListener('focus', () => this.pauseTtl(el.dataset.threadId, 'focus', true));
+    el.addEventListener('blur', () => this.pauseTtl(el.dataset.threadId, 'focus', false));
     return el;
+  }
+
+  /** Shared by DOM clicks and the Windows unfocused-window tap fallback. */
+  public activateConversation(threadId: string): void {
+    if (this.privacyPaused || !this.onOpenConversation) return;
+    const el = [...this.groupEls.values()].find((item) => item.dataset.threadId === threadId);
+    if (!el || el.classList.contains('leaving')) return;
+    const now = performance.now();
+    if (this.lastOpenedThread === threadId && now - this.lastOpenedAt < 600) return;
+    this.lastOpenedThread = threadId;
+    this.lastOpenedAt = now;
+    void this.onOpenConversation(threadId).catch(() => {
+      el.title = '无法打开对话，请确认 Codex 已安装后重试';
+      this.lastOpenedAt = -Infinity;
+    });
+  }
+
+  private pauseTtl(threadId: string | undefined, reason: string, paused: boolean): void {
+    if (!threadId) return;
+    const entry = this.bubbles.get(threadId);
+    if (!entry) return;
+    if (paused) {
+      if (entry.pauseReasons.size === 0 && entry.ttlTimer !== null) {
+        entry.ttlRemaining = Math.max(600, entry.ttlDeadline - performance.now());
+        window.clearTimeout(entry.ttlTimer);
+        entry.ttlTimer = null;
+      }
+      entry.pauseReasons.add(reason);
+    } else {
+      entry.pauseReasons.delete(reason);
+      if (entry.pauseReasons.size === 0) this.armTtl(entry, entry.ttlRemaining);
+    }
   }
 
   private enforceCap(keepKey: string): void {
@@ -616,6 +684,9 @@ export class AgentCompanionController {
       entry.ttlTimer = null;
     }
     const ttl = Math.max(600, Math.min(300_000, ms));
+    entry.ttlRemaining = ttl;
+    entry.ttlDeadline = performance.now() + ttl;
+    if (entry.pauseReasons.size > 0) return;
     entry.ttlTimer = window.setTimeout(() => {
       entry.ttlTimer = null;
       this.removeBubble(entry.key, true);
@@ -629,10 +700,11 @@ export class AgentCompanionController {
 
     const groups = new Map<
       string,
-      { groupKey: string; label: string; text: string; tone: BubbleTone; count: number }
+      { groupKey: string; label: string; text: string; tone: BubbleTone; count: number; threadId?: string }
     >();
     for (const b of this.bubbles.values()) {
-      const groupKey = `${b.tone}\0${b.label}\0${b.text}`;
+      // A clickable pill always identifies one chat, even when titles and status text match.
+      const groupKey = b.threadId ? `codex\0${b.threadId}` : `${b.tone}\0${b.label}\0${b.text}`;
       const prev = groups.get(groupKey);
       if (prev) {
         prev.count += 1;
@@ -643,6 +715,7 @@ export class AgentCompanionController {
           text: b.text,
           tone: b.tone,
           count: 1,
+          threadId: b.threadId,
         });
       }
     }
@@ -652,8 +725,12 @@ export class AgentCompanionController {
 
     for (const [gKey, el] of [...this.groupEls.entries()]) {
       if (!activeKeys.has(gKey)) {
+        this.pauseTtl(el.dataset.threadId, 'hover', false);
+        this.pauseTtl(el.dataset.threadId, 'focus', false);
         this.groupEls.delete(gKey);
         if (animateRemoved) {
+          delete el.dataset.threadId;
+          el.removeAttribute('tabindex');
           el.classList.add('leaving');
           window.setTimeout(() => {
             el.remove();
@@ -693,6 +770,13 @@ export class AgentCompanionController {
         : `${icon} ${g.count > 1 ? `×${g.count} ` : ''}${g.text}`;
 
       el.dataset.tone = g.tone;
+      if (g.threadId) {
+        el.dataset.threadId = g.threadId;
+        el.dataset.session = g.threadId;
+        el.setAttribute('role', 'button');
+        el.tabIndex = 0;
+        el.title = '点击打开对应的 Codex 对话';
+      }
       const textEl = el.querySelector('.agent-bubble-text') as HTMLSpanElement | null;
       if (textEl && textEl.textContent !== formatted) {
         textEl.textContent = formatted;
@@ -715,12 +799,14 @@ export class AgentCompanionController {
     status: AgentStatusKind,
     autoType: boolean,
     ttlMs: number,
+    threadId?: string,
   ): void {
     if (!this.bubbleEl) return;
 
     let entry = this.bubbles.get(key);
     if (!entry) {
-      entry = { key, label, text, tone, status, autoType, ttlTimer: null };
+      entry = { key, label, text, tone, status, autoType, ttlTimer: null, threadId,
+        ttlDeadline: 0, ttlRemaining: ttlMs, pauseReasons: new Set() };
       this.bubbles.set(key, entry);
       this.enforceCap(key);
     } else {
@@ -729,6 +815,7 @@ export class AgentCompanionController {
       entry.tone = tone;
       entry.status = status;
       entry.autoType = autoType;
+      entry.threadId = threadId;
     }
 
     this.armTtl(entry, ttlMs);
