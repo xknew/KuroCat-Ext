@@ -98,6 +98,25 @@ test('removed and privacy-hidden bubbles cannot be activated by stale native eve
   assert.deepEqual(await page.evaluate(() => window.opened), []);
 });
 
+test('mouse activation does not pin a completed bubble after the pointer leaves', async () => {
+  await bubble();
+  await page.locator(`[data-thread-id="${ID}"]`).click();
+  await page.mouse.move(0, 430);
+  await page.clock.fastForward(1500);
+  assert.equal(await page.locator('.agent-bubble[data-thread-id]').count(), 0);
+});
+
+test('keyboard focus keeps a bubble available until focus moves away', async () => {
+  await bubble();
+  await page.keyboard.press('Tab');
+  assert.equal(await page.locator(`[data-thread-id="${ID}"]`).evaluate((el) => el === document.activeElement), true);
+  await page.clock.fastForward(2000);
+  assert.equal(await page.locator('.agent-bubble[data-thread-id]').count(), 1);
+  await page.keyboard.press('Tab');
+  await page.clock.fastForward(1500);
+  assert.equal(await page.locator('.agent-bubble[data-thread-id]').count(), 0);
+});
+
 test('failed system navigation leaves a retryable bubble with a useful error', async () => {
   await bubble();
   await page.evaluate(() => { window.failOpen = true; });

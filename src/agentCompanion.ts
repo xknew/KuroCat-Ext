@@ -632,7 +632,8 @@ export class AgentCompanionController {
     }
     el.addEventListener('pointerenter', () => this.pauseTtl(el.dataset.threadId, 'hover', true));
     el.addEventListener('pointerleave', () => this.pauseTtl(el.dataset.threadId, 'hover', false));
-    el.addEventListener('focus', () => this.pauseTtl(el.dataset.threadId, 'focus', true));
+    // Mouse clicks may leave DOM focus behind after Codex opens; only keyboard focus pins TTL.
+    el.addEventListener('focus', () => this.pauseTtl(el.dataset.threadId, 'focus', el.matches(':focus-visible')));
     el.addEventListener('blur', () => this.pauseTtl(el.dataset.threadId, 'focus', false));
     return el;
   }
