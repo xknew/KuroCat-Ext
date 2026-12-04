@@ -1,0 +1,10 @@
+# 项目知识库导航
+
+本知识库覆盖 KuroCat-Ext 的 Codex 会话标题通知、Windows 气泡点击跳转和完成提醒点击收起；不覆盖上游 KuroCat 全部业务。
+
+- 知识库目录：[docs/discovery](docs/discovery/)
+- 概览：[Overview.md](docs/discovery/Overview.md)
+- 索引：[Index.md](docs/discovery/Index.md)
+- 审查、证据和验证限制：[Review.md](docs/discovery/Review.md)
+- 功能、构建及维护：[EXTENSIONS.md](EXTENSIONS.md)
+- 标题脚本、测试和配置示例：[integrations/codex](integrations/codex/README.md)

@@ -1,3 +1,5 @@
+> **KuroCat-Ext 扩展说明**：本 fork 增加 Codex 聊天标题提醒、点击气泡跳转和完成提醒点击收起。使用、构建及验证范围见 [EXTENSIONS.md](EXTENSIONS.md)，项目知识库见 [KNOWLEDGE.md](KNOWLEDGE.md)。
+
 <div align="center">
   <img src="docs/kurocat-icon.png" alt="KuroCat" width="64" height="64" />
   <h1>KuroCat — 开源 3D 桌面打字小黑猫 &amp; AI 伴侣</h1>
