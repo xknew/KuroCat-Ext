@@ -1,0 +1,83 @@
+{
+  "hooks": {
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "command": "& 'C:/Python/python.exe' 'C:/KuroCat-Ext/integrations/codex/title_bridge.py'",
+            "timeout": 3,
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "& 'C:/Python/python.exe' 'C:/KuroCat-Ext/integrations/codex/title_bridge.py'",
+            "timeout": 3,
+            "type": "command"
+          }
+        ],
+        "matcher": ".*"
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "& 'C:/Python/python.exe' 'C:/KuroCat-Ext/integrations/codex/title_bridge.py'",
+            "timeout": 3,
+            "type": "command"
+          }
+        ],
+        "matcher": ".*"
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "command": "& 'C:/Python/python.exe' 'C:/KuroCat-Ext/integrations/codex/title_bridge.py'",
+            "timeout": 3,
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "command": "& 'C:/Python/python.exe' 'C:/KuroCat-Ext/integrations/codex/title_bridge.py'",
+            "timeout": 3,
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "command": "& 'C:/Python/python.exe' 'C:/KuroCat-Ext/integrations/codex/title_bridge.py'",
+            "timeout": 3,
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "& 'C:/Python/python.exe' 'C:/KuroCat-Ext/integrations/codex/title_bridge.py'",
+            "timeout": 3
+          }
+        ]
+      }
+    ]
+  }
+}
