@@ -81,6 +81,7 @@ interface SessionBubble {
   ttlDeadline: number;
   ttlRemaining: number;
   pauseReasons: Set<string>;
+  revision: number;
 }
 
 interface SessionGuard {
@@ -160,6 +161,7 @@ export class AgentCompanionController {
   private readonly onOpenConversation?: (threadId: string) => Promise<void>;
   private lastOpenedThread = '';
   private lastOpenedAt = -Infinity;
+  private readonly openingThreads = new Set<string>();
 
   private activeStatus: AgentStatusKind = 'idle';
   private privacyPaused = false;
@@ -171,7 +173,7 @@ export class AgentCompanionController {
   private readonly sessionGuards = new Map<string, SessionGuard>();
   /** Cap distinct on-screen bubble groups so multi-session stacks never clutter the pet. */
   private static readonly MAX_BUBBLES = 4;
-  /** Cap tracked live sessions so identical sessions still count accurately up to ×12. */
+  /** Cap transient sessions; unread Codex completions stay queued until opened. */
   private static readonly MAX_SESSIONS = 12;
   private autoTyping = false;
   private realUserInputUntil = 0;
@@ -643,14 +645,29 @@ export class AgentCompanionController {
     if (this.privacyPaused || !this.onOpenConversation) return;
     const el = [...this.groupEls.values()].find((item) => item.dataset.threadId === threadId);
     if (!el || el.classList.contains('leaving')) return;
+    if (this.openingThreads.has(threadId)) return;
+    const entry = [...this.bubbles.values()].find((item) => item.threadId === threadId);
+    const revision = entry?.revision;
     const now = performance.now();
     if (this.lastOpenedThread === threadId && now - this.lastOpenedAt < 600) return;
     this.lastOpenedThread = threadId;
     this.lastOpenedAt = now;
-    void this.onOpenConversation(threadId).catch(() => {
+    this.openingThreads.add(threadId);
+    void this.onOpenConversation(threadId).then(() => {
+      // A new status or completion arriving while the system opens Codex remains unread.
+      if (entry && this.isUnreadCompletion(entry) && this.bubbles.get(entry.key) === entry && entry.revision === revision) {
+        this.removeBubble(entry.key, true);
+      }
+    }).catch(() => {
       el.title = '无法打开对话，请确认 Codex 已安装后重试';
       this.lastOpenedAt = -Infinity;
+    }).finally(() => {
+      this.openingThreads.delete(threadId);
     });
+  }
+
+  private isUnreadCompletion(entry?: SessionBubble): boolean {
+    return Boolean(entry?.threadId && entry.status === 'done');
   }
 
   private pauseTtl(threadId: string | undefined, reason: string, paused: boolean): void {
@@ -672,10 +689,10 @@ export class AgentCompanionController {
 
   private enforceCap(keepKey: string): void {
     const max = AgentCompanionController.MAX_SESSIONS;
-    while (this.bubbles.size > max) {
-      const oldest = this.bubbles.keys().next().value as string | undefined;
-      if (!oldest || oldest === keepKey) break;
-      this.removeBubble(oldest, false);
+    const transient = [...this.bubbles.values()].filter((entry) => !this.isUnreadCompletion(entry));
+    const excess = Math.max(0, transient.length - max);
+    for (const entry of transient.filter((item) => item.key !== keepKey).slice(0, excess)) {
+      this.removeBubble(entry.key, false);
     }
   }
 
@@ -684,6 +701,7 @@ export class AgentCompanionController {
       window.clearTimeout(entry.ttlTimer);
       entry.ttlTimer = null;
     }
+    if (this.isUnreadCompletion(entry)) return;
     const ttl = Math.max(600, Math.min(300_000, ms));
     entry.ttlRemaining = ttl;
     entry.ttlDeadline = performance.now() + ttl;
@@ -701,7 +719,7 @@ export class AgentCompanionController {
 
     const groups = new Map<
       string,
-      { groupKey: string; label: string; text: string; tone: BubbleTone; count: number; threadId?: string }
+      { groupKey: string; label: string; text: string; tone: BubbleTone; count: number; threadId?: string; unread: boolean }
     >();
     for (const b of this.bubbles.values()) {
       // A clickable pill always identifies one chat, even when titles and status text match.
@@ -717,11 +735,18 @@ export class AgentCompanionController {
           tone: b.tone,
           count: 1,
           threadId: b.threadId,
+          unread: this.isUnreadCompletion(b),
         });
       }
     }
 
-    const activeList = Array.from(groups.values()).slice(-AgentCompanionController.MAX_BUBBLES);
+    const allGroups = Array.from(groups.values());
+    const unread = allGroups.filter((group) => group.unread).slice(0, AgentCompanionController.MAX_BUBBLES);
+    const freeSlots = AgentCompanionController.MAX_BUBBLES - unread.length;
+    const activeList = [
+      ...unread,
+      ...(freeSlots > 0 ? allGroups.filter((group) => !group.unread).slice(-freeSlots) : []),
+    ];
     const activeKeys = new Set(activeList.map((g) => g.groupKey));
 
     for (const [gKey, el] of [...this.groupEls.entries()]) {
@@ -776,7 +801,7 @@ export class AgentCompanionController {
         el.dataset.session = g.threadId;
         el.setAttribute('role', 'button');
         el.tabIndex = 0;
-        el.title = '点击打开对应的 Codex 对话';
+        el.title = g.unread ? '点击打开对应的 Codex 对话并收起提醒' : '点击打开对应的 Codex 对话';
       }
       const textEl = el.querySelector('.agent-bubble-text') as HTMLSpanElement | null;
       if (textEl && textEl.textContent !== formatted) {
@@ -805,11 +830,11 @@ export class AgentCompanionController {
     if (!this.bubbleEl) return;
 
     let entry = this.bubbles.get(key);
+    const wasUnread = this.isUnreadCompletion(entry);
     if (!entry) {
       entry = { key, label, text, tone, status, autoType, ttlTimer: null, threadId,
-        ttlDeadline: 0, ttlRemaining: ttlMs, pauseReasons: new Set() };
+        ttlDeadline: 0, ttlRemaining: ttlMs, pauseReasons: new Set(), revision: 0 };
       this.bubbles.set(key, entry);
-      this.enforceCap(key);
     } else {
       entry.label = label;
       entry.text = text;
@@ -819,6 +844,12 @@ export class AgentCompanionController {
       entry.threadId = threadId;
     }
 
+    entry.revision += 1;
+    if (!wasUnread && this.isUnreadCompletion(entry)) {
+      this.bubbles.delete(key);
+      this.bubbles.set(key, entry);
+    }
+    this.enforceCap(key);
     this.armTtl(entry, ttlMs);
     this.renderGroupedBubbles(false);
   }
@@ -840,6 +871,7 @@ export class AgentCompanionController {
 
   private hideBubble(key?: string): void {
     if (key) {
+      if (this.isUnreadCompletion(this.bubbles.get(key))) return;
       this.removeBubble(key, true);
       return;
     }
