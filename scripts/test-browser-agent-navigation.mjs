@@ -11,7 +11,8 @@ const fixture = `<!doctype html><html><head><meta charset="utf-8"></head><body>
 <div id="agent-bubble" class="agent-bubble-stack"></div>
 <script type="module">
 import '/src/pet.css';
-import { AgentCompanionController } from '/src/agentCompanion.ts';
+import { AgentCompanionController, computeAgentBubbleAnchor } from '/src/agentCompanion.ts';
+window.computeAnchor = computeAgentBubbleAnchor;
 window.opened = [];
 window.failOpen = false;
 window.deferOpen = false;
@@ -195,4 +196,96 @@ test('a late navigation result cannot dismiss a newer completion for the same ch
   await page.clock.fastForward(700);
   await page.locator(`[data-thread-id="${ID}"]`).click();
   assert.equal(await page.locator('.agent-bubble[data-thread-id]').count(), 0);
+});
+
+test('ordinary status updates reuse their pill without replaying entry animation', async () => {
+  await bubble('ordinary-session', { source: 'Claude', status: 'working', autoType: false });
+  await page.locator('.agent-bubble').evaluate((el) => { window.previousPill = el; });
+  await bubble('ordinary-session', { source: 'Claude', status: 'thinking', text: '正在检查', autoType: false });
+  assert.equal(await page.locator('.agent-bubble').evaluate((el) => el === window.previousPill), true);
+  assert.equal(await page.locator('.agent-bubble[data-thread-id]').count(), 0);
+});
+
+test('one Codex chat keeps its pill while status and title change', async () => {
+  await bubble(ID, { status: 'working', autoType: false });
+  await page.locator(`[data-thread-id="${ID}"]`).evaluate((el) => { window.previousPill = el; });
+  await bubble(ID, { text: '更新后的聊天标题' });
+  assert.equal(await page.locator(`[data-thread-id="${ID}"]`).evaluate((el) => el === window.previousPill), true);
+  await page.locator(`[data-thread-id="${ID}"]`).click();
+  assert.deepEqual(await page.evaluate(() => window.opened), [ID]);
+});
+
+test('a displaced hovered chat releases its timer and cannot become another chat', async () => {
+  await bubble(ID, { status: 'working', autoType: false });
+  await page.locator(`[data-thread-id="${ID}"]`).hover();
+  await page.locator(`[data-thread-id="${ID}"]`).evaluate((el) => { window.previousPill = el; });
+  for (let i = 0; i < 4; i++) {
+    await bubble(`01a23aef-6827-7303-8dd6-${(i + 50).toString(16).padStart(12, '0')}`,
+      { status: 'working', autoType: false, ttlMs: 60_000 });
+  }
+  assert.equal(await page.evaluate(() => window.previousPill.isConnected), false);
+  await page.evaluate(() => window.previousPill.click());
+  assert.deepEqual(await page.evaluate(() => window.opened), []);
+  await page.mouse.move(0, 430);
+  await page.clock.fastForward(1500);
+  assert.equal(await page.evaluate(() => window.controller.getActiveSessionCount()), 4);
+});
+
+test('ordinary recycled nodes never acquire a different Codex navigation identity', async () => {
+  await bubble('ordinary-session', { source: 'Claude', status: 'working', autoType: false, ttlMs: 60_000 });
+  await page.locator('.agent-bubble').evaluate((el) => { window.previousPill = el; });
+  for (let i = 0; i < 4; i++) {
+    await bubble(`01a23aef-6827-7303-8dd6-${(i + 60).toString(16).padStart(12, '0')}`,
+      { status: 'working', autoType: false, ttlMs: 60_000 });
+  }
+  assert.equal(await page.evaluate(() => window.previousPill.isConnected), false);
+  assert.equal(await page.locator('.agent-bubble[data-thread-id]').count(), 4);
+  assert.equal(await page.evaluate(() => window.previousPill.dataset.threadId), undefined);
+});
+
+test('leaving Codex pills lose mouse and keyboard navigation immediately', async () => {
+  await bubble();
+  await page.locator(`[data-thread-id="${ID}"]`).evaluate((el) => { window.previousPill = el; });
+  await bubble(SECOND);
+  await page.locator(`[data-thread-id="${ID}"]`).click();
+  assert.equal(await page.evaluate(() => window.previousPill.hasAttribute('data-thread-id')), false);
+  assert.equal(await page.evaluate(() => window.previousPill.hasAttribute('tabindex')), false);
+  await page.evaluate(() => {
+    window.previousPill.click();
+    window.previousPill.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  });
+  assert.deepEqual(await page.evaluate(() => window.opened), [ID]);
+  assert.equal(await page.locator(`[data-thread-id="${SECOND}"]`).count(), 1);
+});
+
+test('bubble anchors clear progressively taller headwear across breeds and edge modes', async () => {
+  const results = await page.evaluate(() => {
+    const rows = [];
+    for (const catBreed of ['black', 'dafeiyu', 'naiwa']) {
+      for (const is3D of [false, true]) {
+        for (const peekEdge of ['none', 'left', 'right']) {
+          rows.push(['none', 'crown', 'hat', 'tall'].map((headwear) => window.computeAnchor({
+            stageHeight: 440, peekEdge, is3D, keyboardLayout: '98',
+            headphonesOn: false, catBreed, headwear,
+          })));
+        }
+      }
+    }
+    return rows;
+  });
+  for (const row of results) {
+    for (let i = 1; i < row.length; i++) {
+      assert.ok(row[i].desiredBottomPx > row[i - 1].desiredBottomPx);
+      assert.ok(row[i].builtInHeadroomPx < row[i - 1].builtInHeadroomPx);
+    }
+  }
+});
+
+test('a tall hat on Naiwa requests room above the original stage instead of clipping', async () => {
+  const anchor = await page.evaluate(() => window.computeAnchor({
+    stageHeight: 440, peekEdge: 'none', is3D: true, keyboardLayout: '65',
+    headphonesOn: false, catBreed: 'naiwa', headwear: 'tall',
+  }));
+  assert.ok(anchor.builtInHeadroomPx < 0);
+  assert.ok(anchor.desiredBottomPx > 440);
 });
