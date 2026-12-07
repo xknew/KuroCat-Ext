@@ -16,7 +16,7 @@
 
 ## 证据与置信度
 
-`integrations/codex/title_bridge.py` 及相邻测试、`src/agentCompanion.ts`、`scripts/test-browser-agent-navigation.mjs` 和原生导航实现支持上述模型。高：源码与自动测试一致，维护者本机有前后台原生鼠标验收。目标机器自动加载范围见 [[当前聊天自动加载验收]]。
+`integrations/codex/title_bridge.py` 及相邻测试、`src/agentCompanion.ts`、`scripts/test-browser-agent-navigation.mjs` 和原生导航实现支持上述模型。高：源码与自动测试一致，维护者本机有验证构建的完整验收及普通发布版安装后的前后台原生鼠标验收；各自范围见 [[气泡物理点击验收]]。目标机器自动加载范围见 [[当前聊天自动加载验收]]。
 
 ## 相关
 

@@ -8,7 +8,7 @@
 - `scripts/test-browser-agent-navigation.mjs` 包含 19 项真实浏览器测试，加载气泡控制器、锚点计算与 CSS，使用 Vite 页面及模拟时钟；其他前端测试共 51 项。
 - 已核对 `src/knittingState.ts`、`src/main.ts` 中的圣诞帽提示与头饰布局，以及 `src-tauri/src/lib.rs` 中的头部横幅和气泡鼠标检测路径。未将上游换装、编织和其他角色整体纳入知识库覆盖范围。
 - `src-tauri/src/agent_bubble_navigation.rs` 内含会话 ID、区域命中和非法输入测试；已查阅 Windows 构建流程及 `.github/workflows/release.yml`。
-- 维护者本机的运行结果在 `EXTENSIONS.md` 中概述；个人路径、配置、聊天数据库、截图、运行日志及 EXE 不作为本仓库内容发布。
+- 已查阅普通发布版在维护者本机安装后的健康响应、设置对比、气泡截图、Win32 鼠标及 Codex 辅助功能文档标题记录；运行结果在 `EXTENSIONS.md` 中概述。个人路径、配置、聊天数据库、截图、运行日志及 EXE 不作为本仓库内容发布。
 - 依赖缓存、生成的前端与 Rust 构建产物不参与知识盘点。原项目其他桌宠、OBS、移动端、官网和模型服务功能未纳入本知识库覆盖范围。
 
 审查时点：2026-12-07。此页仅记录查阅对象；业务结论见 [[ProductModel]]。
