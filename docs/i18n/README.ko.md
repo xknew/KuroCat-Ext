@@ -20,6 +20,7 @@
 
   <p>
     <a href="https://kurocat.org/ko/"><img src="https://img.shields.io/badge/Website-kurocat.org-d4f044?style=flat-square&logo=googlechrome&logoColor=111" alt="Official Website" /></a>
+    <a href="https://kurocat.org/skins/?lang=ko"><img src="https://img.shields.io/badge/Skin%20Plaza-kurocat.org%2Fskins-d4f044?style=flat-square&amp;labelColor=18181b" alt="KuroCat 스킨 광장" /></a>
     <a href="https://github.com/qianyiai/KuroCat/stargazers"><img src="https://img.shields.io/github/stars/qianyiai/KuroCat?style=flat-square&color=eab308" alt="GitHub Stars" /></a>
     <a href="https://github.com/qianyiai/KuroCat/releases/latest"><img src="https://img.shields.io/github/v/release/qianyiai/KuroCat?style=flat-square&color=38bdf8" alt="Latest Release" /></a>
     <a href="https://github.com/qianyiai/KuroCat/blob/main/LICENSE"><img src="https://img.shields.io/github/license/qianyiai/KuroCat?style=flat-square&color=22c55e" alt="MIT License" /></a>
@@ -28,6 +29,7 @@
 
   <p>
     <a href="https://kurocat.org/ko/"><strong>🌐 3D 체험</strong></a> &nbsp;·&nbsp;
+    <a href="https://kurocat.org/skins/?lang=ko"><strong>🎨 스킨 광장</strong></a> &nbsp;·&nbsp;
     <a href="#download"><strong>📥 다운로드</strong></a> &nbsp;·&nbsp;
     <a href="https://kurocat.org/ko/vs/bongo-cat/"><strong>⚡ vs Bongo Cat</strong></a> &nbsp;·&nbsp;
     <a href="https://kurocat.org/ko/obs/"><strong>🎥 OBS</strong></a> &nbsp;·&nbsp;
@@ -49,6 +51,27 @@
   <a href="https://kurocat.org/media/wake-pet-9s-ko.mp4">🐈‍⬛ 9초 사운드 MP4</a> &nbsp;·&nbsp;
   <a href="https://kurocat.org/media/whale-douyin-14s-ko.mp4">🐳 고래소녀 1080P 영상</a> &nbsp;·&nbsp;
   <a href="https://kurocat.org/media/fishing-v519-18s-en.mp4">⛵ 돛단배 낚시 1080P 영상</a>
+</p>
+
+---
+
+<a id="skins"></a>
+
+## 🎨 커뮤니티 스킨 &amp; 캐릭터 광장 (무료 입양 · 웹 공방 · AI 투고)
+
+<a href="https://kurocat.org/skins/?lang=ko" target="_blank" rel="noopener">
+  <img src="../skins-plaza-demo-en.webp" alt="KuroCat 커뮤니티 스킨 및 캐릭터 광장: 무료 3D/2D 데스크톱 펫 입양, 액세서리, 웹 커스텀 공방 및 AI 투고" width="100%" />
+</a>
+
+- **고양이 그 이상, 커뮤니티 펫 무료 입양**: **3D / 2D 커스텀 고양이**부터 **오픈 캐릭터**(`sprite_2d` / `procedural_3d` / `glb_3d` — 시바견·메카 고양이·애니 캐릭터 등)까지 `KC-` 입양 코드로 데스크톱 앱에 원클릭 불러오기.
+- **머리 / 얼굴 / 목 액세서리 자유 조합**: 헤일로·모자·선글라스·리본 등 3D 본 트래킹 &amp; 2D 벡터 실시간 동기화 지원, 스킨별 독립 저장.
+- **브라우저 커스텀 공방 &amp; AI 노코드 투고**: 설치 없이 털색·눈·소품을 직접 꾸미거나, 사진/아이디어를 `Claude / Cursor / DeepSeek`에 보내 AI로 제작해 광장에 공유하세요.
+
+<p align="center">
+  <strong>🎨 <a href="https://kurocat.org/skins/?lang=ko">KuroCat 스킨 광장 바로가기 (kurocat.org/skins) →</a></strong> &nbsp;·&nbsp;
+  <a href="https://kurocat.org/skins/?tab=accessories&amp;lang=ko">🎩 액세서리</a> &nbsp;·&nbsp;
+  <a href="https://kurocat.org/skins/?tab=studio&amp;lang=ko">🖌️ 웹 커스텀 공방</a> &nbsp;·&nbsp;
+  <a href="https://kurocat.org/skins/?tab=api&amp;lang=ko">✦ AI 펫 투고</a>
 </p>
 
 ---
@@ -157,20 +180,20 @@ JSON 설정 파일 없이 Windows / macOS / Linux 공통으로 동작합니다. 
 
 <a id="download"></a>
 
-## 📥 빠른 다운로드 (`v5.2.1`)
+## 📥 빠른 다운로드 (`v5.2.2`)
 
-> ✨ **v5.2.1 하이라이트**: 스킨 플라자 오픈 캐릭터(`sprite_2d` / `procedural_3d` / `glb_3d`) 데스크톱 네이티브 렌더링 지원(오프라인 캐시·레이어 키 연동·구버전 자동 복구) · 우클릭 메뉴 「로컬 가져오기」 접기/펼치기 및 독립 스크롤 · 커뮤니티 PR [#242](https://github.com/qianyiai/KuroCat/pull/242) (감사 [@XunYeVicky](https://github.com/XunYeVicky)) 스킨별 액세서리 연동 및 삭제 연쇄 정리 · Kylin V10 / LoongArch64·Win7 SP1 2D ULW 보호·macOS·Linux·Android 전 플랫폼 동시 업데이트.
+> ✨ **v5.2.2 하이라이트**: 스킨 플라자 커뮤니티 액세서리(`KCA-XXXXXX`: `procedural_3d` / `sticker_2d` / `glb_3d`) 데스크톱·OBS 완전 지원 · 낚시 황금 왕관/황금 낚싯대 및 산타 모자 로컬 파일 영구 저장 및 기존 기록 자동 복구([#243](https://github.com/qianyiai/KuroCat/issues/243)) · AI 생각 중 턱 괴기 + `• o O` 말풍선 애니메이션([#250](https://github.com/qianyiai/KuroCat/issues/250)) 및 비용·캐시·토큰 2줄 표시([#247](https://github.com/qianyiai/KuroCat/issues/247)) · 상세 펼치기 업데이트 알림([#248](https://github.com/qianyiai/KuroCat/issues/248)) · 전 플랫폼 14종 공식 패키지 동시 배포.
 
 | 플랫폼 | 패키지 | 용량 | 다운로드 |
 | --- | --- | :---: | --- |
-| **🪟 Win 10/11** | x64 설치판 (65%/98/108/Mac) | 4.15&nbsp;MB | [**☁️ Quark**](https://pan.quark.cn/s/673684ea4103) · [**GitHub**](https://github.com/qianyiai/KuroCat/releases/download/v5.2.1/KuroCat-5.2.1-x64-setup.exe) · [**kurocat.org**](https://kurocat.org/ko/#download) |
-| **🍎 macOS 10.15+** | M1–M4 &amp; Intel 유니버설 DMG | 10.42&nbsp;MB | [**☁️ Quark**](https://pan.quark.cn/s/673684ea4103) · [**GitHub**](https://github.com/qianyiai/KuroCat/releases/download/v5.2.1/KuroCat-v5.2.1-macos-universal.dmg) · [**kurocat.org**](https://kurocat.org/releases/v5.2.1/KuroCat-v5.2.1-macos-universal.dmg) |
-| **🐧 Linux x64** | Ubuntu 22.04+ / Debian 12+ | 4.70&nbsp;MB | [**☁️ Quark**](https://pan.quark.cn/s/673684ea4103) · [**.deb**](https://github.com/qianyiai/KuroCat/releases/download/v5.2.1/KuroCat-v5.2.1-linux-amd64.deb) · [**.AppImage**](https://github.com/qianyiai/KuroCat/releases/download/v5.2.1/KuroCat-v5.2.1-linux-amd64.AppImage) · [**kurocat.org**](https://kurocat.org/ko/#linux-download) |
-| **🐧 Linux ARM64** | ARM64 / Raspberry Pi | 4.72&nbsp;MB | [**☁️ Quark**](https://pan.quark.cn/s/673684ea4103) · [**.deb**](https://github.com/qianyiai/KuroCat/releases/download/v5.2.1/KuroCat-v5.2.1-linux-arm64.deb) · [**.AppImage**](https://github.com/qianyiai/KuroCat/releases/download/v5.2.1/KuroCat-v5.2.1-linux-arm64.AppImage) · [**kurocat.org**](https://kurocat.org/ko/#linux-download) |
-| **🐉 KylinOS V10** | GTK3 + WebKitGTK (GLIBC 2.31) | 3.08&nbsp;MB | [**☁️ Quark**](https://pan.quark.cn/s/673684ea4103) · [**x64 .deb**](https://github.com/qianyiai/KuroCat/releases/download/v5.2.1/KuroCat-v5.2.1-kylin-v10-amd64.deb) · [**ARM64 .deb**](https://github.com/qianyiai/KuroCat/releases/download/v5.2.1/KuroCat-v5.2.1-kylin-v10-arm64.deb) |
-| **🖥️ Win7 x64** | x64 포터블 (WebView2 내장) | 181.1&nbsp;MB | [**☁️ Quark**](https://pan.quark.cn/s/673684ea4103) · [**GitHub**](https://github.com/qianyiai/KuroCat/releases/download/v5.2.1/KuroCat-v5.2.1-win7-x64-portable.zip) · [**kurocat.org**](https://kurocat.org/releases/v5.2.1/KuroCat-v5.2.1-win7-x64-portable.zip) |
-| **🖥️ Win7 x86** | x86 포터블 (WebView2 내장) | 161.3&nbsp;MB | [**☁️ Quark**](https://pan.quark.cn/s/673684ea4103) · [**GitHub**](https://github.com/qianyiai/KuroCat/releases/download/v5.2.1/KuroCat-v5.2.1-win7-x86-portable.zip) · [**kurocat.org**](https://kurocat.org/releases/v5.2.1/KuroCat-v5.2.1-win7-x86-portable.zip) |
-| **📱 Android** | Android APK | 7.18&nbsp;MB | [**☁️ Quark**](https://pan.quark.cn/s/673684ea4103) · [**GitHub**](https://github.com/qianyiai/KuroCat/releases/download/v5.2.1/KuroCat-v5.2.1-android.apk) · [**kurocat.org**](https://kurocat.org/releases/v5.2.1/KuroCat-v5.2.1-android.apk) |
+| **🪟 Win 10/11** | x64 설치판 (65%/98/108/Mac) | 4.21&nbsp;MB | [**☁️ Quark**](https://pan.quark.cn/s/673684ea4103) · [**GitHub**](https://github.com/qianyiai/KuroCat/releases/download/v5.2.2/KuroCat-5.2.2-x64-setup.exe) · [**kurocat.org**](https://kurocat.org/ko/#download) |
+| **🍎 macOS 10.15+** | M1–M4 &amp; Intel 유니버설 DMG | 10.54&nbsp;MB | [**☁️ Quark**](https://pan.quark.cn/s/673684ea4103) · [**GitHub**](https://github.com/qianyiai/KuroCat/releases/download/v5.2.2/KuroCat-v5.2.2-macos-universal.dmg) · [**kurocat.org**](https://kurocat.org/releases/v5.2.2/KuroCat-v5.2.2-macos-universal.dmg) |
+| **🐧 Linux x64** | Ubuntu 22.04+ / Debian 12+ | 4.76&nbsp;MB | [**☁️ Quark**](https://pan.quark.cn/s/673684ea4103) · [**.deb**](https://github.com/qianyiai/KuroCat/releases/download/v5.2.2/KuroCat-v5.2.2-linux-amd64.deb) · [**.AppImage**](https://github.com/qianyiai/KuroCat/releases/download/v5.2.2/KuroCat-v5.2.2-linux-amd64.AppImage) · [**kurocat.org**](https://kurocat.org/ko/#linux-download) |
+| **🐧 Linux ARM64** | ARM64 / Raspberry Pi | 4.79&nbsp;MB | [**☁️ Quark**](https://pan.quark.cn/s/673684ea4103) · [**.deb**](https://github.com/qianyiai/KuroCat/releases/download/v5.2.2/KuroCat-v5.2.2-linux-arm64.deb) · [**.AppImage**](https://github.com/qianyiai/KuroCat/releases/download/v5.2.2/KuroCat-v5.2.2-linux-arm64.AppImage) · [**kurocat.org**](https://kurocat.org/ko/#linux-download) |
+| **🐉 KylinOS V10** | GTK3 + WebKitGTK (GLIBC 2.31) | 3.13&nbsp;MB | [**☁️ Quark**](https://pan.quark.cn/s/673684ea4103) · [**x64 .deb**](https://github.com/qianyiai/KuroCat/releases/download/v5.2.2/KuroCat-v5.2.2-kylin-v10-amd64.deb) · [**ARM64 .deb**](https://github.com/qianyiai/KuroCat/releases/download/v5.2.2/KuroCat-v5.2.2-kylin-v10-arm64.deb) |
+| **🖥️ Win7 x64** | x64 포터블 (WebView2 내장) | 181.2&nbsp;MB | [**☁️ Quark**](https://pan.quark.cn/s/673684ea4103) · [**GitHub**](https://github.com/qianyiai/KuroCat/releases/download/v5.2.2/KuroCat-v5.2.2-win7-x64-portable.zip) · [**kurocat.org**](https://kurocat.org/releases/v5.2.2/KuroCat-v5.2.2-win7-x64-portable.zip) |
+| **🖥️ Win7 x86** | x86 포터블 (WebView2 내장) | 161.4&nbsp;MB | [**☁️ Quark**](https://pan.quark.cn/s/673684ea4103) · [**GitHub**](https://github.com/qianyiai/KuroCat/releases/download/v5.2.2/KuroCat-v5.2.2-win7-x86-portable.zip) · [**kurocat.org**](https://kurocat.org/releases/v5.2.2/KuroCat-v5.2.2-win7-x86-portable.zip) |
+| **📱 Android** | Android APK | 7.20&nbsp;MB | [**☁️ Quark**](https://pan.quark.cn/s/673684ea4103) · [**GitHub**](https://github.com/qianyiai/KuroCat/releases/download/v5.2.2/KuroCat-v5.2.2-android.apk) · [**kurocat.org**](https://kurocat.org/releases/v5.2.2/KuroCat-v5.2.2-android.apk) |
 
 **🍺 macOS Homebrew 한 줄 설치** (권장 — 격리 속성을 자동 해제하여 별도 `xattr` 불필요):
 
@@ -231,6 +254,18 @@ brew install --cask qianyiai/tap/kurocat
 
 ---
 
+## ☕ 제작자에게 커피 한 잔 사주기
+
+KuroCat은 완전 무료 오픈소스입니다. 고양이는 벌써 바탕화면에서 요트 낚시까지 할 줄 아는데, 제작자는 아직 저녁밥도 못 낚았어요 — 즐거운 시간을 함께했다면 커피 한 잔으로 응원해 주세요 ☕ 감사합니다!
+
+<p>
+  <a href="https://buymeacoffee.com/qianyiaikurocat" target="_blank" rel="noopener"><img src="../support-kurocat.webp" width="168" height="168" alt="작은 밥그릇을 들고 반짝이는 눈으로 바라보는 KuroCat" align="absmiddle" /></a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="https://buymeacoffee.com/qianyiaikurocat" target="_blank" rel="noopener"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="48" align="absmiddle" /></a>
+</p>
+
+---
+
 ## 📈 실시간 성장 그래프
 
 <a href="https://kurocat.org/ko/#growth">
@@ -244,14 +279,6 @@ brew install --cask qianyiai/tap/kurocat
 <p align="center">
   <sub>📡 누적 다운로드 수와 GitHub Stars 실시간 동기화 · <a href="https://kurocat.org/ko/#growth">공식 웹사이트에서 인터랙티브 그래프 보기 →</a></sub>
 </p>
-
----
-
-## ☕ 제작자에게 커피 한 잔 사주기
-
-KuroCat은 완전 무료 오픈소스입니다. 고양이는 벌써 바탕화면에서 요트 낚시까지 할 줄 아는데, 제작자는 아직 저녁밥도 못 낚았어요 — 즐거운 시간을 함께했다면 커피 한 잔으로 응원해 주세요 ☕ 감사합니다!
-
-<a href="https://buymeacoffee.com/qianyiaikurocat" target="_blank" rel="noopener"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="44" /></a>
 
 ---
 

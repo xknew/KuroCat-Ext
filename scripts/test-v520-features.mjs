@@ -128,19 +128,23 @@ test('knittingState: monotonic merge, sticky one-time bubble dismiss, unlock tra
 
   // Stale external broadcast with lower totalSeconds, unlocked=false, bubbleDismissed=false
   // MUST NOT regress totalSeconds, sessionsCount, santaHatUnlocked, or santaHatBubbleDismissed,
-  // while still honoring explicit wearSantaHat toggle!
-  const afterStaleToggleOff = knitting.mergeKnittingPersisted(dismissed, {
+  // or undo a worn hat using an obsolete pre-unlock profile.
+  const afterStale = knitting.mergeKnittingPersisted(dismissed, {
     totalSeconds: 1200,
     sessionsCount: 1,
     santaHatUnlocked: false,
     santaHatBubbleDismissed: false,
     wearSantaHat: false,
   });
-  assert.equal(afterStaleToggleOff.totalSeconds, 5400);
-  assert.equal(afterStaleToggleOff.sessionsCount, 4);
-  assert.equal(afterStaleToggleOff.santaHatUnlocked, true);
-  assert.equal(afterStaleToggleOff.santaHatBubbleDismissed, true);
-  assert.equal(afterStaleToggleOff.wearSantaHat, false);
+  assert.equal(afterStale.totalSeconds, 5400);
+  assert.equal(afterStale.sessionsCount, 4);
+  assert.equal(afterStale.santaHatUnlocked, true);
+  assert.equal(afterStale.santaHatBubbleDismissed, true);
+  assert.equal(afterStale.wearSantaHat, true);
+
+  // A user action from the hydrated profile still explicitly unequips the hat.
+  const toggledOff = knitting.mergeKnittingPersisted(afterStale, { wearSantaHat: false });
+  assert.equal(toggledOff.wearSantaHat, false);
 
   // Toggle wearSantaHat back on & verify localStorage persistence round-trip
   const store = new Map();
@@ -154,7 +158,7 @@ test('knittingState: monotonic merge, sticky one-time bubble dismiss, unlock tra
     },
   };
   try {
-    const toggledOn = knitting.mergeKnittingPersisted(afterStaleToggleOff, { wearSantaHat: true });
+    const toggledOn = knitting.mergeKnittingPersisted(toggledOff, { wearSantaHat: true });
     knitting.saveKnittingPersisted(toggledOn);
     const reloaded = knitting.loadKnittingPersisted();
     assert.deepEqual(reloaded, toggledOn);
@@ -164,6 +168,26 @@ test('knittingState: monotonic merge, sticky one-time bubble dismiss, unlock tra
     if (prevWindow === undefined) delete globalThis.window;
     else globalThis.window = prevWindow;
   }
+});
+
+test('knittingState: an unhydrated default preserves progress and wearer preferences', () => {
+  const current = knitting.normalizeKnittingPersisted({
+    enabled: false, totalSeconds: 5500, santaHatUnlocked: true,
+    wearSantaHat: true, santaHatBubbleDismissed: true, sessionsCount: 4,
+  });
+  assert.deepEqual(knitting.mergeKnittingPersisted(current, knitting.DEFAULT_KNITTING_PERSISTED), current);
+});
+
+test('knittingState: legacy progressSeconds survives normalization and monotonic merge', () => {
+  const migrated = knitting.normalizeKnittingPersisted({
+    progressSeconds: 5400, wearSantaHat: true, sessionsCount: 2,
+  });
+  assert.equal(migrated.totalSeconds, 5400);
+  assert.equal(migrated.santaHatUnlocked, true);
+  assert.equal(migrated.wearSantaHat, true);
+  const merged = knitting.mergeKnittingPersisted(migrated, { totalSeconds: 5000, progressSeconds: 5500 });
+  assert.equal(merged.totalSeconds, 5500);
+  assert.equal(merged.wearSantaHat, true);
 });
 
 // =============================================================================

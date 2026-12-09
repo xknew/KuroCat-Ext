@@ -18,8 +18,9 @@ window.failOpen = false;
 window.deferOpen = false;
 window.pendingOpens = [];
 window.controller = new AgentCompanionController({
-  bubbleEl: document.querySelector('#agent-bubble'), getTarget: () => null,
+  bubbleEl: document.querySelector('#agent-bubble'), getTarget: () => window.target || null,
   is3DTarget: () => false, allowSound: () => false,
+  isTypingBlocked: () => Boolean(window.typingBlocked),
   onOpenConversation: async (id) => {
     if (window.failOpen) throw new Error('simulated missing protocol');
     if (window.deferOpen) await new Promise((resolve) => window.pendingOpens.push(resolve));
@@ -288,4 +289,110 @@ test('a tall hat on Naiwa requests room above the original stage instead of clip
   }));
   assert.ok(anchor.builtInHeadroomPx < 0);
   assert.ok(anchor.desiredBottomPx > 440);
+});
+
+test('usage metadata remains inside the clickable completion and opens the correct chat', async () => {
+  await bubble(ID, { cost: 0.12, currency: 'USD', inputTokens: 1200, outputTokens: 300 });
+  const pill = page.locator(`[data-thread-id="${ID}"]`);
+  const meta = pill.locator('.agent-bubble-meta');
+  await meta.waitFor({ state: 'visible', timeout: 3000 });
+  assert.match(await meta.innerText(), /\$0\.12.*1\.5k tok/);
+  const outer = await pill.boundingBox();
+  const inner = await meta.boundingBox();
+  assert.ok(inner.y >= outer.y && inner.y + inner.height <= outer.y + outer.height);
+  await page.mouse.move(0, 430);
+  await page.clock.fastForward(24 * 60 * 60 * 1000);
+  await meta.click();
+  assert.deepEqual(await page.evaluate(() => window.opened), [ID]);
+  assert.equal(await pill.count(), 0);
+});
+
+test('usage changes and clearing keep the same Codex identity and resize the pill', async () => {
+  await bubble(ID, { status: 'thinking', autoType: false });
+  const pill = page.locator(`[data-thread-id="${ID}"]`);
+  await pill.evaluate((el) => { window.previousPill = el; });
+  const single = await pill.boundingBox();
+  await bubble(ID, { status: 'thinking', inputTokens: 1200, outputTokens: 300 });
+  await pill.locator('.agent-bubble-meta').waitFor({ state: 'visible', timeout: 3000 });
+  const double = await pill.boundingBox();
+  assert.ok(double.height > single.height);
+  await bubble(ID, { status: 'thinking' });
+  assert.equal(await pill.evaluate((el) => el === window.previousPill), true);
+  assert.equal(await pill.locator('.agent-bubble-meta').innerText(), '');
+  assert.ok((await pill.boundingBox()).height < double.height);
+  await bubble(ID, { cost: 0.25, currency: 'USD' });
+  await pill.press('Enter');
+  assert.deepEqual(await page.evaluate(() => window.opened), [ID]);
+});
+
+test('ordinary same-text bubbles with different usage do not collapse into one group', async () => {
+  await bubble('sess_aaaa', { source: 'Claude', cost: 0.1, currency: 'USD' });
+  await bubble('sess_bbbb', { source: 'Claude', cost: 0.2, currency: 'USD' });
+  assert.equal(await page.locator('.agent-bubble').count(), 2);
+  assert.deepEqual((await page.locator('.agent-bubble-meta').allTextContents()).sort(), ['$0.10', '$0.20']);
+  assert.equal(await page.locator('.agent-bubble[data-thread-id]').count(), 0);
+});
+
+test('usage is retained for action and idle messages without losing navigation', async () => {
+  await bubble(ID, { kind: 'action', action: 'happy', cost: 0.1, currency: 'USD' });
+  const pill = page.locator(`[data-thread-id="${ID}"]`);
+  await pill.locator('.agent-bubble-meta').waitFor({ state: 'visible', timeout: 3000 });
+  assert.equal(await pill.locator('.agent-bubble-meta').innerText(), '$0.10');
+  await bubble(ID, { status: 'idle', text: '会话待命', cost: 0.2, currency: 'USD' });
+  assert.equal(await pill.locator('.agent-bubble-meta').innerText(), '$0.20');
+  await pill.click();
+  assert.deepEqual(await page.evaluate(() => window.opened), [ID]);
+});
+
+async function installThinkingTarget() {
+  await page.evaluate(() => {
+    window.thinking = false;
+    window.target = {
+      onKeyDown() {}, onKeyUp() {}, triggerCuriousDemo() {},
+      triggerCrossDemo() {}, triggerSleepDemo() {},
+      setThinkingMode(active) { window.thinking = active; },
+    };
+  });
+}
+
+test('thinking yields to real input and stops on completion while the reminder persists', async () => {
+  await installThinkingTarget();
+  await bubble(ID, { status: 'thinking', autoType: false, ttlMs: 60_000 });
+  assert.equal(await page.evaluate(() => window.thinking), true);
+  await page.evaluate(() => window.controller.notifyRealUserInput());
+  assert.equal(await page.evaluate(() => window.thinking), false);
+  await page.clock.fastForward(2500);
+  assert.equal(await page.evaluate(() => window.thinking), true);
+  await bubble(ID, { cost: 0.1 });
+  assert.equal(await page.evaluate(() => window.thinking), false);
+  await page.clock.fastForward(60_000);
+  assert.equal(await page.locator(`[data-thread-id="${ID}"]`).count(), 1);
+});
+
+test('privacy, feeding or fishing blockers, renderer switches and disposal reconcile thinking', async () => {
+  await installThinkingTarget();
+  await bubble(ID, { status: 'thinking', autoType: false, ttlMs: 60_000 });
+  await page.evaluate(() => window.controller.setPrivacyMode(true));
+  assert.equal(await page.evaluate(() => window.thinking), false);
+  await page.evaluate(() => window.controller.setPrivacyMode(false));
+  assert.equal(await page.evaluate(() => window.thinking), true);
+  await page.evaluate(() => { window.typingBlocked = true; window.controller.syncExternalActivityState(); });
+  assert.equal(await page.evaluate(() => window.thinking), false);
+  await page.evaluate(() => { window.typingBlocked = false; window.controller.syncExternalActivityState(); });
+  assert.equal(await page.evaluate(() => window.thinking), true);
+  await page.evaluate(() => {
+    window.newThinking = false;
+    window.target = { ...window.target, setThinkingMode(active) { window.newThinking = active; } };
+    window.controller.syncExternalActivityState();
+  });
+  assert.deepEqual(await page.evaluate(() => [window.thinking, window.newThinking]), [false, true]);
+  await bubble(SECOND, { status: 'working', autoType: true, ttlMs: 60_000 });
+  assert.equal(await page.evaluate(() => window.newThinking), false);
+  await bubble(SECOND, { status: 'idle', text: undefined });
+  assert.equal(await page.evaluate(() => window.newThinking), true);
+  await page.evaluate(() => window.controller.dispose());
+  assert.equal(await page.evaluate(() => window.newThinking), false);
+  assert.equal(await page.locator('.agent-bubble:not(.leaving)').count(), 0);
+  await page.clock.fastForward(200);
+  assert.equal(await page.locator('.agent-bubble').count(), 0);
 });

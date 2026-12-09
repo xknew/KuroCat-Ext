@@ -74,6 +74,7 @@ test('2D input handler passes the event label to its bubble', async () => {
     shouldUseTailForKey: () => false,
     buildDaFeiYuLayout: () => ({}),
     dafeiyu: { onKeyDown: noop },
+    animeChibi: { isActive: () => false },
     spawnBubble: (label) => bubbles.push(label),
   });
   engine.onKeyDown(0xc0, false);
