@@ -9,7 +9,7 @@
 - 已查阅 `src/agentCompanionLabel.ts` 的用量格式化、`src/agentCompanion.ts` 的思考状态、`src/main.ts` 的进度加载和更新提示高度同步、`src-tauri/src/progress.rs` 的钓鱼与编织存储及迁移测试。四份 Node/Rust 包清单与锁文件的差异仅含应用版本号。
 - 已核对 `src/knittingState.ts`、`src/main.ts` 中的圣诞帽提示与头饰布局，以及 `src-tauri/src/lib.rs` 中的头部横幅和气泡鼠标检测路径。未将上游换装、编织和其他角色整体纳入知识库覆盖范围。
 - `src-tauri/src/agent_bubble_navigation.rs` 内含会话 ID、区域命中和非法输入测试；已查阅 Windows 构建流程及 `.github/workflows/release.yml`。
-- 已查阅 5.2.1 普通发布版在维护者本机安装后的健康响应、设置对比、气泡截图、Win32 鼠标及 Codex 辅助功能文档标题记录；其适用版本与当前版本验证范围分别在 `EXTENSIONS.md` 中说明。个人路径、配置、聊天数据库、截图、运行日志及 EXE 不作为本仓库内容发布。
+- 已查阅 5.2.2 普通发布版在维护者本机安装后的健康响应、进程和端口归属、EXE 校验、47 个既有设置字段对比、换装文件校验、备份文件清单、钓鱼旧记录与新进度文件对比、气泡截图、Win32 鼠标及 Codex 辅助功能文档标题记录。已查阅 `src-tauri/src/config.rs` 的应用数据路径与 `src-tauri/src/progress.rs` 的旧 WebView 数据扫描路径。个人路径、配置、聊天数据库、截图、运行日志及 EXE 不作为本仓库内容发布。
 - 依赖缓存、生成的前端与 Rust 构建产物不参与知识盘点。原项目其他桌宠、OBS、移动端、官网和模型服务功能未纳入本知识库覆盖范围。
 
 审查时点：2026-12-09。此页仅记录查阅对象；业务结论见 [[ProductModel]]。

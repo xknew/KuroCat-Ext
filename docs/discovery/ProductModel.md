@@ -18,7 +18,7 @@
 
 ## 证据与置信度
 
-`integrations/codex/title_bridge.py` 及相邻测试、`src/agentCompanion.ts`、`scripts/test-browser-agent-navigation.mjs` 和原生导航实现支持上述模型。高：源码与自动测试一致；维护者本机运行验收按版本区分，见 [[气泡物理点击验收]]。目标机器自动加载范围见 [[当前聊天自动加载验收]]。
+`integrations/codex/title_bridge.py` 及相邻测试、`src/agentCompanion.ts`、`scripts/test-browser-agent-navigation.mjs` 和原生导航实现支持上述模型。高：源码与自动测试一致；维护者本机已安装普通发布版 5.2.2，健康检查、设置保留与气泡基本交互已核对，完整隔离验收和安装后复验范围分别见 [[气泡物理点击验收]]。个人进度迁移的证据边界见 [[本机运行约束]]；目标机器自动加载范围见 [[当前聊天自动加载验收]]。
 
 ## 相关
 

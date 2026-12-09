@@ -8,3 +8,5 @@
 - 审查、证据和验证限制：[Review.md](docs/discovery/Review.md)
 - 功能、构建及维护：[EXTENSIONS.md](EXTENSIONS.md)
 - 标题脚本、测试和配置示例：[integrations/codex](integrations/codex/README.md)
+
+维护者本机已安装普通发布版 5.2.2；安装后基本验收、隔离验收及未覆盖范围分别见上述审查入口。
