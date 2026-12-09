@@ -205,8 +205,8 @@ export class AgentCompanionController {
   private readonly groupEls = new Map<string, HTMLDivElement>();
   /** Per-session ordering & post-done race guard (#128). */
   private readonly sessionGuards = new Map<string, SessionGuard>();
-  /** Cap distinct on-screen bubble groups so multi-session stacks never clutter the pet. */
-  private static readonly MAX_BUBBLES = 4;
+  /** Leave room for three concurrent chats alongside unread completion reminders. */
+  private static readonly MAX_BUBBLES = 7;
   /** Cap transient sessions; unread Codex completions stay queued until opened. */
   private static readonly MAX_SESSIONS = 12;
   private autoTyping = false;
@@ -822,12 +822,20 @@ export class AgentCompanionController {
     }
 
     const allGroups = Array.from(groups.values());
-    const unread = allGroups.filter((group) => group.unread).slice(0, AgentCompanionController.MAX_BUBBLES);
-    const freeSlots = AgentCompanionController.MAX_BUBBLES - unread.length;
-    const activeList = [
-      ...unread,
-      ...(freeSlots > 0 ? allGroups.filter((group) => !group.unread).slice(-freeSlots) : []),
-    ];
+    const activeStatuses = new Set<BubbleTone>(['working', 'thinking', 'waiting']);
+    const visibleActive = allGroups
+      .filter((group) => !group.unread && activeStatuses.has(group.tone))
+      .slice(-AgentCompanionController.MAX_BUBBLES);
+    const selected = new Set(visibleActive.map((group) => group.groupKey));
+    const unread = allGroups
+      .filter((group) => group.unread)
+      .slice(0, AgentCompanionController.MAX_BUBBLES - visibleActive.length);
+    for (const group of unread) selected.add(group.groupKey);
+    const remaining = AgentCompanionController.MAX_BUBBLES - visibleActive.length - unread.length;
+    const other = remaining > 0
+      ? allGroups.filter((group) => !selected.has(group.groupKey)).slice(-remaining)
+      : [];
+    const activeList = [...visibleActive, ...unread, ...other];
     const activeKeys = new Set(activeList.map((g) => g.groupKey));
 
     const recyclable: HTMLDivElement[] = [];

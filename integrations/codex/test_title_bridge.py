@@ -58,17 +58,33 @@ class TitleBridgeTests(unittest.TestCase):
         ]), encoding='utf-8')
         self.assertEqual(bridge.lookup_title('chat-a', self.home), '最新标题')
 
-    def test_unknown_sessions_are_filtered_for_hooks_and_notify(self):
+    def test_unregistered_completion_only_clears_for_hooks_and_notify(self):
         for raw in [
             {'session_id': '01234567-abcd', 'hook_event_name': 'Stop'},
             {'thread-id': '01234567-abcd', 'type': 'agent-turn-complete'},
-            {'session_id': '01234567-abcd', 'hook_event_name': 'PreToolUse'},
         ]:
             with self.subTest(raw=raw):
-                self.assertIsNone(bridge.enrich(raw, self.home))
+                result = bridge.enrich(raw, self.home)
+                self.assertEqual(result['status'], 'idle')
+                self.assertNotIn('text', result)
+                self.assertEqual(result['session'], '01234567-abcd')
 
-    def test_same_prefix_does_not_match_another_registered_chat(self):
-        self.assertIsNone(bridge.enrich({'session_id': '01234567-bbbb', 'hook_event_name': 'Stop'}, self.home))
+    def test_unknown_active_sessions_remain_separate_and_visible(self):
+        sessions = ['01234567-abcd', '01234567-bbbb', '01234567-cccc']
+        results = [bridge.enrich({'session_id': sid, 'hook_event_name': 'PreToolUse'}, self.home) for sid in sessions]
+        self.assertEqual([result['session'] for result in results], sessions)
+        self.assertEqual([result['text'] for result in results], ['「会话 01234567」正在执行工具'] * 3)
+
+    def test_unknown_prompt_and_permission_events_remain_visible(self):
+        prompt = bridge.enrich({'session_id': 'new-prompt', 'hook_event_name': 'UserPromptSubmit'}, self.home)
+        permission = bridge.enrich({'session_id': 'new-permission', 'hook_event_name': 'PermissionRequest'}, self.home)
+        self.assertEqual(prompt['text'], '「会话 new-prom」正在处理')
+        self.assertEqual(permission['text'], '「会话 new-perm」处理权限请求')
+
+    def test_same_prefix_does_not_match_and_completion_only_clears(self):
+        missing = bridge.enrich({'session_id': '01234567-bbbb', 'hook_event_name': 'Stop'}, self.home)
+        self.assertEqual(missing['status'], 'idle')
+        self.assertNotIn('text', missing)
         result = bridge.enrich({'session_id': '01234567-aaaa', 'hook_event_name': 'Stop'}, self.home)
         self.assertEqual(result['text'], '「正常聊天」本轮回复完成')
 
@@ -87,9 +103,11 @@ class TitleBridgeTests(unittest.TestCase):
         result = bridge.enrich({'session_id': 'untitled-chat', 'hook_event_name': 'Stop'}, self.home)
         self.assertEqual(result['text'], '「索引标题」本轮回复完成')
 
-    def test_unavailable_sources_do_not_invent_chat(self):
+    def test_unavailable_sources_do_not_invent_completion(self):
         (self.home / 'state_5.sqlite').unlink()
-        self.assertIsNone(bridge.enrich({'session_id': 'chat-a', 'hook_event_name': 'Stop'}, self.home))
+        result = bridge.enrich({'session_id': 'chat-a', 'hook_event_name': 'Stop'}, self.home)
+        self.assertEqual(result['status'], 'idle')
+        self.assertNotIn('text', result)
 
     def test_corrupt_database_falls_back_to_index(self):
         (self.home / 'state_5.sqlite').write_bytes(b'not a database')
@@ -103,10 +121,12 @@ class TitleBridgeTests(unittest.TestCase):
             result = bridge.enrich({'session_id': 'chat-a', 'hook_event_name': 'Stop'}, self.home)
         self.assertEqual(result['text'], '「索引标题」本轮回复完成')
 
-    def test_locked_database_without_index_suppresses_notification(self):
+    def test_locked_database_without_index_clears_unknown_completion(self):
         with closing(sqlite3.connect(self.home / 'state_5.sqlite')) as db:
             db.execute('BEGIN EXCLUSIVE')
-            self.assertIsNone(bridge.enrich({'session_id': 'chat-a', 'hook_event_name': 'Stop'}, self.home))
+            result = bridge.enrich({'session_id': 'chat-a', 'hook_event_name': 'Stop'}, self.home)
+        self.assertEqual(result['status'], 'idle')
+        self.assertNotIn('text', result)
 
     def test_id_only_schema_can_confirm_chat(self):
         (self.home / 'state_5.sqlite').unlink()
@@ -153,12 +173,23 @@ class TitleBridgeTests(unittest.TestCase):
         raw = {'hook_event_name': 'Stop'}
         self.assertIsNone(bridge.enrich(raw, self.home))
 
-    def test_main_does_not_forward_unconfirmed_chat(self):
+    def test_main_forwards_clear_for_unconfirmed_completion(self):
         raw = {'session_id': '01234567-abcd', 'hook_event_name': 'Stop'}
         with patch.dict('os.environ', {'CODEX_HOME': str(self.home)}), patch('sys.stdin') as stdin, patch('sys.stdout', new_callable=io.StringIO) as stdout, patch.object(bridge, 'forward') as forward:
             stdin.buffer = io.BytesIO(json.dumps(raw).encode('utf-8'))
             bridge.main()
-        forward.assert_not_called()
+        self.assertEqual(forward.call_args.args[0], {
+            'status': 'idle', 'session': '01234567-abcd', 'source': 'Codex', 'sound': False,
+        })
+        self.assertEqual(stdout.getvalue(), '{}\n')
+
+    def test_main_forwards_unconfirmed_active_chat(self):
+        raw = {'session_id': '01234567-abcd', 'hook_event_name': 'PreToolUse'}
+        with patch.dict('os.environ', {'CODEX_HOME': str(self.home)}), patch('sys.stdin') as stdin, patch('sys.stdout', new_callable=io.StringIO) as stdout, patch.object(bridge, 'forward') as forward:
+            stdin.buffer = io.BytesIO(json.dumps(raw).encode('utf-8'))
+            bridge.main()
+        self.assertEqual(forward.call_args.args[0]['session'], '01234567-abcd')
+        self.assertEqual(forward.call_args.args[0]['text'], '「会话 01234567」正在执行工具')
         self.assertEqual(stdout.getvalue(), '{}\n')
 
     def test_main_forwards_registered_chat(self):

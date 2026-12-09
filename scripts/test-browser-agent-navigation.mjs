@@ -172,7 +172,7 @@ test('more than twelve unread completions queue without eviction and appear as e
   const ids = Array.from({ length: 16 }, (_, i) => `01a23aef-6827-7303-8dd6-${i.toString(16).padStart(12, '0')}`);
   for (const id of ids) await bubble(id);
   assert.equal(await page.evaluate(() => window.controller.getActiveSessionCount()), 16);
-  assert.equal(await page.locator('.agent-bubble[data-thread-id]').count(), 4);
+  assert.equal(await page.locator('.agent-bubble[data-thread-id]').count(), 7);
   for (const id of ids) {
     const pill = page.locator(`[data-thread-id="${id}"]`);
     assert.equal(await pill.count(), 1, 'unread completions must be available in arrival order');
@@ -180,6 +180,17 @@ test('more than twelve unread completions queue without eviction and appear as e
   }
   assert.deepEqual(await page.evaluate(() => window.opened), ids);
   assert.equal(await page.evaluate(() => window.controller.getActiveSessionCount()), 0);
+});
+
+test('three active chats stay visible beside four unread completion reminders', async () => {
+  const unreadIds = Array.from({ length: 4 }, (_, i) => `02a23aef-6827-7303-8dd6-${(i + 1).toString(16).padStart(12, '0')}`);
+  const workingIds = Array.from({ length: 3 }, (_, i) => `03a23aef-6827-7303-8dd6-${(i + 1).toString(16).padStart(12, '0')}`);
+  for (const id of unreadIds) await bubble(id);
+  for (const id of workingIds) await bubble(id, { status: 'working', autoType: false, ttlMs: 60_000 });
+
+  const visibleIds = await page.locator('.agent-bubble[data-thread-id]').evaluateAll((els) => els.map((el) => el.dataset.threadId));
+  assert.equal(visibleIds.length, 7);
+  for (const id of [...unreadIds, ...workingIds]) assert.ok(visibleIds.includes(id), `expected visible chat ${id}`);
 });
 
 test('a late navigation result cannot dismiss a newer completion for the same chat', async () => {
@@ -220,7 +231,7 @@ test('a displaced hovered chat releases its timer and cannot become another chat
   await bubble(ID, { status: 'working', autoType: false });
   await page.locator(`[data-thread-id="${ID}"]`).hover();
   await page.locator(`[data-thread-id="${ID}"]`).evaluate((el) => { window.previousPill = el; });
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 7; i++) {
     await bubble(`01a23aef-6827-7303-8dd6-${(i + 50).toString(16).padStart(12, '0')}`,
       { status: 'working', autoType: false, ttlMs: 60_000 });
   }
@@ -229,18 +240,18 @@ test('a displaced hovered chat releases its timer and cannot become another chat
   assert.deepEqual(await page.evaluate(() => window.opened), []);
   await page.mouse.move(0, 430);
   await page.clock.fastForward(1500);
-  assert.equal(await page.evaluate(() => window.controller.getActiveSessionCount()), 4);
+  assert.equal(await page.evaluate(() => window.controller.getActiveSessionCount()), 7);
 });
 
 test('ordinary recycled nodes never acquire a different Codex navigation identity', async () => {
   await bubble('ordinary-session', { source: 'Claude', status: 'working', autoType: false, ttlMs: 60_000 });
   await page.locator('.agent-bubble').evaluate((el) => { window.previousPill = el; });
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 7; i++) {
     await bubble(`01a23aef-6827-7303-8dd6-${(i + 60).toString(16).padStart(12, '0')}`,
       { status: 'working', autoType: false, ttlMs: 60_000 });
   }
   assert.equal(await page.evaluate(() => window.previousPill.isConnected), false);
-  assert.equal(await page.locator('.agent-bubble[data-thread-id]').count(), 4);
+  assert.equal(await page.locator('.agent-bubble[data-thread-id]').count(), 7);
   assert.equal(await page.evaluate(() => window.previousPill.dataset.threadId), undefined);
 });
 

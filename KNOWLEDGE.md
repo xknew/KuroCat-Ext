@@ -1,6 +1,6 @@
 # 项目知识库导航
 
-本知识库覆盖基于上游 KuroCat 5.2.2 的 KuroCat-Ext：Codex 会话标题通知与未确认会话过滤、Windows 气泡点击跳转、完成提醒点击收起，以及用量第二行、思考状态、头饰和解锁提示布局的兼容边界；不覆盖上游 KuroCat 全部业务。
+本知识库覆盖基于上游 KuroCat 5.2.2 的 KuroCat-Ext：Codex 会话标题通知、未登记会话的并行活动状态与完成清除、Windows 气泡点击跳转、完成提醒点击收起，以及用量第二行、思考状态、头饰和解锁提示布局的兼容边界；不覆盖上游 KuroCat 全部业务。
 
 - 知识库目录：[docs/discovery](docs/discovery/)
 - 概览：[Overview.md](docs/discovery/Overview.md)

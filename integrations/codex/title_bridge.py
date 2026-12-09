@@ -84,6 +84,7 @@ def enrich(raw, codex_home):
     ) if isinstance(raw.get(key), str) and raw[key].strip()), '')
     if not session_id:
         return None
+    event = str(raw.get('hook_event_name') or raw.get('hookEventName') or raw.get('type') or raw.get('event') or '').lower()
     title = lookup_title(session_id, codex_home)
     if title is None:
         # Give a newly created chat one short opportunity to reach local state.
@@ -91,9 +92,14 @@ def enrich(raw, codex_home):
         time.sleep(0.05)
         title = lookup_title(session_id, codex_home)
     if title is None:
-        return None
+        if event in {'stop', 'agent-turn-complete'}:
+            # Unknown completion IDs must clear any transient working bubble,
+            # but must not create a persistent, unopenable completion reminder.
+            return {'status': 'idle', 'session': session_id, 'source': 'Codex', 'sound': False}
+        # Keep in-flight and permission events visible even when registration
+        # lags or the client exposes an ephemeral runtime ID. Completion clears it.
+        title = '会话 ' + compact_title(session_id[:8])
     title = title or '会话 ' + compact_title(session_id[:8])
-    event = str(raw.get('hook_event_name') or raw.get('hookEventName') or raw.get('type') or raw.get('event') or '').lower()
     stages = {
         'stop': '本轮回复完成',
         'agent-turn-complete': '本轮回复完成',
