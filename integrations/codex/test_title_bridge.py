@@ -1,4 +1,5 @@
 import importlib.util
+import io
 import json
 import pathlib
 import sqlite3
@@ -24,6 +25,8 @@ class TitleBridgeTests(unittest.TestCase):
                 ('chat-a', '修复登录接口', 'Original prompt'),
                 ('chat-b', '修复登录接口', 'Another prompt'),
                 ('chat-c', None, '整理需求文档'),
+                ('untitled-chat', None, ''),
+                ('01234567-aaaa', '正常聊天', ''),
             ])
             db.commit()
 
@@ -55,21 +58,116 @@ class TitleBridgeTests(unittest.TestCase):
         ]), encoding='utf-8')
         self.assertEqual(bridge.lookup_title('chat-a', self.home), '最新标题')
 
-    def test_unknown_session_has_stable_short_identifier(self):
+    def test_unknown_sessions_are_filtered_for_hooks_and_notify(self):
+        for raw in [
+            {'session_id': '01234567-abcd', 'hook_event_name': 'Stop'},
+            {'thread-id': '01234567-abcd', 'type': 'agent-turn-complete'},
+            {'session_id': '01234567-abcd', 'hook_event_name': 'PreToolUse'},
+        ]:
+            with self.subTest(raw=raw):
+                self.assertIsNone(bridge.enrich(raw, self.home))
+
+    def test_same_prefix_does_not_match_another_registered_chat(self):
+        self.assertIsNone(bridge.enrich({'session_id': '01234567-bbbb', 'hook_event_name': 'Stop'}, self.home))
+        result = bridge.enrich({'session_id': '01234567-aaaa', 'hook_event_name': 'Stop'}, self.home)
+        self.assertEqual(result['text'], '「正常聊天」本轮回复完成')
+
+    def test_registered_untitled_chat_has_stable_short_identifier(self):
+        result = bridge.enrich({'session_id': 'untitled-chat', 'hook_event_name': 'Stop'}, self.home)
+        self.assertEqual(result['text'], '「会话 untitled」本轮回复完成')
+
+    def test_index_can_confirm_untitled_chat_without_database(self):
+        (self.home / 'state_5.sqlite').unlink()
+        (self.home / 'session_index.jsonl').write_text(json.dumps({'id': '01234567-abcd', 'thread_name': ''}), encoding='utf-8')
         result = bridge.enrich({'session_id': '01234567-abcd', 'hook_event_name': 'Stop'}, self.home)
         self.assertEqual(result['text'], '「会话 01234567」本轮回复完成')
+
+    def test_index_can_supply_title_for_untitled_database_row(self):
+        (self.home / 'session_index.jsonl').write_text(json.dumps({'id': 'untitled-chat', 'thread_name': '索引标题'}), encoding='utf-8')
+        result = bridge.enrich({'session_id': 'untitled-chat', 'hook_event_name': 'Stop'}, self.home)
+        self.assertEqual(result['text'], '「索引标题」本轮回复完成')
+
+    def test_unavailable_sources_do_not_invent_chat(self):
+        (self.home / 'state_5.sqlite').unlink()
+        self.assertIsNone(bridge.enrich({'session_id': 'chat-a', 'hook_event_name': 'Stop'}, self.home))
+
+    def test_corrupt_database_falls_back_to_index(self):
+        (self.home / 'state_5.sqlite').write_bytes(b'not a database')
+        (self.home / 'session_index.jsonl').write_text(json.dumps({'id': 'chat-a', 'thread_name': '索引标题'}), encoding='utf-8')
+        self.assertEqual(bridge.enrich({'session_id': 'chat-a', 'hook_event_name': 'Stop'}, self.home)['text'], '「索引标题」本轮回复完成')
+
+    def test_locked_database_falls_back_to_index(self):
+        (self.home / 'session_index.jsonl').write_text(json.dumps({'id': 'chat-a', 'thread_name': '索引标题'}), encoding='utf-8')
+        with closing(sqlite3.connect(self.home / 'state_5.sqlite')) as db:
+            db.execute('BEGIN EXCLUSIVE')
+            result = bridge.enrich({'session_id': 'chat-a', 'hook_event_name': 'Stop'}, self.home)
+        self.assertEqual(result['text'], '「索引标题」本轮回复完成')
+
+    def test_locked_database_without_index_suppresses_notification(self):
+        with closing(sqlite3.connect(self.home / 'state_5.sqlite')) as db:
+            db.execute('BEGIN EXCLUSIVE')
+            self.assertIsNone(bridge.enrich({'session_id': 'chat-a', 'hook_event_name': 'Stop'}, self.home))
+
+    def test_id_only_schema_can_confirm_chat(self):
+        (self.home / 'state_5.sqlite').unlink()
+        with closing(sqlite3.connect(self.home / 'state_5.sqlite')) as db:
+            db.execute('CREATE TABLE threads (id TEXT PRIMARY KEY)')
+            db.execute('INSERT INTO threads VALUES (?)', ('untitled-chat',))
+            db.commit()
+        result = bridge.enrich({'session_id': 'untitled-chat', 'hook_event_name': 'Stop'}, self.home)
+        self.assertEqual(result['text'], '「会话 untitled」本轮回复完成')
+
+    def test_missing_id_column_falls_back_to_index(self):
+        (self.home / 'state_5.sqlite').unlink()
+        with closing(sqlite3.connect(self.home / 'state_5.sqlite')) as db:
+            db.execute('CREATE TABLE threads (title TEXT)')
+            db.commit()
+        (self.home / 'session_index.jsonl').write_text(json.dumps({'id': 'chat-a', 'thread_name': '索引标题'}), encoding='utf-8')
+        self.assertEqual(bridge.lookup_title('chat-a', self.home), '索引标题')
+
+    def test_registration_during_short_retry_is_recognized(self):
+        def register(_delay):
+            with closing(sqlite3.connect(self.home / 'state_5.sqlite')) as db:
+                db.execute('INSERT INTO threads VALUES (?, ?, ?)', ('new-chat', '新聊天', ''))
+                db.commit()
+        with patch('time.sleep', side_effect=register):
+            result = bridge.enrich({'session_id': 'new-chat', 'hook_event_name': 'Stop'}, self.home)
+        self.assertIsNotNone(result)
+        self.assertEqual(result['text'], '「新聊天」本轮回复完成')
+
+    def test_session_whitespace_is_normalized_before_lookup(self):
+        result = bridge.enrich({'session_id': '  chat-a \n', 'hook_event_name': 'Stop'}, self.home)
+        self.assertEqual(result['session'], 'chat-a')
+        self.assertEqual(result['text'], '「修复登录接口」本轮回复完成')
 
     def test_notify_payload_and_tool_metadata_are_preserved(self):
         notify = bridge.enrich({'thread-id': 'chat-a', 'type': 'agent-turn-complete'}, self.home)
         self.assertEqual(notify['text'], '「修复登录接口」本轮回复完成')
-        raw = {'session_id': 'chat-a', 'hook_event_name': 'PostToolUse', 'tool_name': 'exec', 'tool_response': {'ok': False}}
+        raw = {'session_id': 'chat-a', 'hook_event_name': 'PostToolUse', 'tool_name': 'exec', 'tool_response': {'ok': False}, 'usage': {'total_tokens': 123}}
         result = bridge.enrich(raw, self.home)
         self.assertEqual(result['tool_response'], {'ok': False})
+        self.assertEqual(result['usage'], {'total_tokens': 123})
         self.assertIn('修复登录接口', result['text'])
 
-    def test_missing_session_does_not_invent_identity(self):
+    def test_missing_session_is_filtered(self):
         raw = {'hook_event_name': 'Stop'}
-        self.assertEqual(bridge.enrich(raw, self.home), raw)
+        self.assertIsNone(bridge.enrich(raw, self.home))
+
+    def test_main_does_not_forward_unconfirmed_chat(self):
+        raw = {'session_id': '01234567-abcd', 'hook_event_name': 'Stop'}
+        with patch.dict('os.environ', {'CODEX_HOME': str(self.home)}), patch('sys.stdin') as stdin, patch('sys.stdout', new_callable=io.StringIO) as stdout, patch.object(bridge, 'forward') as forward:
+            stdin.buffer = io.BytesIO(json.dumps(raw).encode('utf-8'))
+            bridge.main()
+        forward.assert_not_called()
+        self.assertEqual(stdout.getvalue(), '{}\n')
+
+    def test_main_forwards_registered_chat(self):
+        raw = {'session_id': 'chat-a', 'hook_event_name': 'Stop'}
+        with patch.dict('os.environ', {'CODEX_HOME': str(self.home)}), patch('sys.stdin') as stdin, patch('sys.stdout', new_callable=io.StringIO) as stdout, patch.object(bridge, 'forward') as forward:
+            stdin.buffer = io.BytesIO(json.dumps(raw).encode('utf-8'))
+            bridge.main()
+        self.assertEqual(forward.call_args.args[0]['text'], '「修复登录接口」本轮回复完成')
+        self.assertEqual(stdout.getvalue(), '{}\n')
 
     def test_long_multiline_title_is_compact(self):
         with closing(sqlite3.connect(self.home / 'state_5.sqlite')) as db:

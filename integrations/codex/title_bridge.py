@@ -6,6 +6,7 @@ import pathlib
 import re
 import sqlite3
 import sys
+import time
 import unicodedata
 import urllib.request
 from contextlib import closing
@@ -23,8 +24,13 @@ def compact_title(value):
 
 
 def lookup_title(session_id, codex_home):
-    """Read titles without modifying Codex state; fall back to its session index."""
+    """Return a registered chat's title (possibly empty), or None if unconfirmed.
+
+    Missing rows and unavailable sources both lack positive identity evidence;
+    neither should create a bubble. Read-only SQLite falls back to the index.
+    """
     home = pathlib.Path(codex_home)
+    found = False
     databases = []
     for path in home.glob('state_*.sqlite'):
         match = re.fullmatch(r'state_(\d+)\.sqlite', path.name)
@@ -35,11 +41,12 @@ def lookup_title(session_id, codex_home):
             with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True, timeout=0.15)) as db:
                 columns = {row[1] for row in db.execute('PRAGMA table_info(threads)')}
                 fields = [field for field in ('name', 'title') if field in columns]
-                if not fields or 'id' not in columns:
+                if 'id' not in columns:
                     continue
-                row = db.execute('SELECT ' + ', '.join(fields) + ' FROM threads WHERE id = ?', (session_id,)).fetchone()
-                if row:
-                    for value in row:
+                row = db.execute('SELECT ' + ', '.join(['id'] + fields) + ' FROM threads WHERE id = ?', (session_id,)).fetchone()
+                if row is not None:
+                    found = True
+                    for value in row[1:]:
                         title = compact_title(value)
                         if title:
                             return title
@@ -58,6 +65,7 @@ def lookup_title(session_id, codex_home):
             try:
                 entry = json.loads(line)
                 if entry.get('id') == session_id:
+                    found = True
                     title = compact_title(entry.get('thread_name'))
                     if title:
                         return title
@@ -65,18 +73,26 @@ def lookup_title(session_id, codex_home):
                 continue
     except OSError:
         pass
-    return ''
+    return '' if found else None
 
 
 def enrich(raw, codex_home):
     result = dict(raw)
-    session_id = next((raw[key] for key in (
+    session_id = next((raw[key].strip() for key in (
         'session_id', 'thread_id', 'thread-id', 'sessionId', 'threadId',
         'conversation_id', 'conversationId', 'session',
     ) if isinstance(raw.get(key), str) and raw[key].strip()), '')
     if not session_id:
-        return result
-    title = lookup_title(session_id, codex_home) or '会话 ' + compact_title(session_id[:8])
+        return None
+    title = lookup_title(session_id, codex_home)
+    if title is None:
+        # Give a newly created chat one short opportunity to reach local state.
+        # No cross-event cache: renames and newly registered chats stay visible.
+        time.sleep(0.05)
+        title = lookup_title(session_id, codex_home)
+    if title is None:
+        return None
+    title = title or '会话 ' + compact_title(session_id[:8])
     event = str(raw.get('hook_event_name') or raw.get('hookEventName') or raw.get('type') or raw.get('event') or '').lower()
     stages = {
         'stop': '本轮回复完成',
@@ -113,7 +129,9 @@ def main():
         if not isinstance(raw, dict):
             return
         home = pathlib.Path(os.environ.get('CODEX_HOME') or pathlib.Path.home() / '.codex')
-        forward(enrich(raw, home))
+        payload = enrich(raw, home)
+        if payload is not None:
+            forward(payload)
     except (ValueError, OSError, sqlite3.Error):
         # A missing/stopped desktop pet must never fail or delay the user's task.
         pass
