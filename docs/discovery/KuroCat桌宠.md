@@ -18,7 +18,7 @@
 
 ## 证据与置信度
 
-`src-tauri/src/mcp.rs`、`src/agentCompanion.ts`、`src/agentCompanionLabel.ts`、`src/main.ts`、`src/pet.css` 及原生导航代码。高：实现和隔离交互测试；5.2.3 完整窗口与本机鼠标尚未复验，见 [[气泡物理点击验收]]。
+`src-tauri/src/mcp.rs`、`src/agentCompanion.ts`、`src/agentCompanionLabel.ts`、`src/main.ts`、`src/pet.css` 及原生导航代码。高：实现、隔离交互测试及 5.2.3 正式安装后的健康与三条并行状态显示/清理一致；新版原生鼠标和七条气泡布局尚未复验，见 [[气泡物理点击验收]]。
 
 ## 相关
 

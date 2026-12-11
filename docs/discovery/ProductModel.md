@@ -18,7 +18,7 @@
 
 ## 证据与置信度
 
-`integrations/codex/title_bridge.py` 及相邻测试、`src/agentCompanion.ts`、`src/agentCompanionLabel.ts`、`scripts/test-browser-agent-navigation.mjs` 和原生导航实现支持上述模型。高：5.2.3 源码、26 项标题桥测试、27 项真实浏览器测试和七个原生点击区域的隔离测试一致。5.2.3 未安装或完成完整桌宠窗口验收；本机已有 5.2.2 的健康、点击和并行状态证据，不能代替新版验收，范围见 [[气泡物理点击验收]]。个人进度迁移的证据边界见 [[本机运行约束]]；目标机器自动加载范围见 [[当前聊天自动加载验收]]。
+`integrations/codex/title_bridge.py` 及相邻测试、`src/agentCompanion.ts`、`src/agentCompanionLabel.ts`、`scripts/test-browser-agent-navigation.mjs` 和原生导航实现支持上述模型。高：5.2.3 源码、26 项标题桥测试、27 项真实浏览器测试和七个原生点击区域的隔离测试一致。5.2.3 已在本机正式安装，健康、设置保留及三条合成并行状态显示与清理有实际窗口证据；新版原生鼠标、七条气泡布局及技能/咖啡馆组合尚未复验。既有 5.2.2 点击证据不能代替新版验收，范围见 [[气泡物理点击验收]]。个人进度迁移的证据边界见 [[本机运行约束]]；目标机器自动加载范围见 [[当前聊天自动加载验收]]。
 
 ## 相关
 
