@@ -70,6 +70,28 @@ test('same-title chats stay separate and other clients remain noninteractive', a
   assert.equal(await page.locator('.agent-bubble:not([data-thread-id])').evaluate((el) => getComputedStyle(el).pointerEvents), 'none');
 });
 
+test('localized built-in text and custom chat titles keep their exact navigation identities', async () => {
+  await page.evaluate(async () => {
+    const { setActiveLocaleAsync } = await import('/src/i18n.ts');
+    await setActiveLocaleAsync('en-US');
+  });
+  await bubble(ID, { status: 'working', text: '写代码中…', autoType: false });
+  const first = page.locator(`[data-thread-id="${ID}"]`);
+  assert.match(await first.textContent(), /Writing code…/);
+  await bubble(SECOND, { text: '「写代码中…」修复收藏' });
+  assert.match(await page.locator(`[data-thread-id="${SECOND}"]`).textContent(), /「写代码中…」修复收藏/);
+
+  await bubble(ID, { text: '任务完成！' });
+  assert.match(await first.textContent(), /Task complete!/);
+  await page.clock.fastForward(10_000);
+  assert.equal(await page.locator('.agent-bubble[data-thread-id]').count(), 2);
+  await first.click();
+  assert.deepEqual(await page.evaluate(() => window.opened), [ID]);
+  assert.equal(await page.locator(`[data-thread-id="${SECOND}"]`).count(), 1);
+  await page.locator(`[data-thread-id="${SECOND}"]`).click();
+  assert.deepEqual(await page.evaluate(() => window.opened), [ID, SECOND]);
+});
+
 test('click dismisses only the opened completion; stale fallback is ignored and keyboard also dismisses', async () => {
   await bubble(); await bubble(SECOND);
   await page.locator(`[data-thread-id="${ID}"]`).click();

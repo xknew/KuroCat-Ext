@@ -127,24 +127,23 @@ test('knittingState: monotonic merge, sticky one-time bubble dismiss, unlock tra
   assert.equal(dismissed.santaHatBubbleDismissed, true);
 
   // Stale external broadcast with lower totalSeconds, unlocked=false, bubbleDismissed=false
-  // MUST NOT regress totalSeconds, sessionsCount, santaHatUnlocked, or santaHatBubbleDismissed,
-  // or undo a worn hat using an obsolete pre-unlock profile.
-  const afterStale = knitting.mergeKnittingPersisted(dismissed, {
+  // MUST NOT regress progress or erase an already-worn hat using an obsolete pre-unlock profile.
+  const afterStalePreUnlock = knitting.mergeKnittingPersisted(dismissed, {
     totalSeconds: 1200,
     sessionsCount: 1,
     santaHatUnlocked: false,
     santaHatBubbleDismissed: false,
     wearSantaHat: false,
   });
-  assert.equal(afterStale.totalSeconds, 5400);
-  assert.equal(afterStale.sessionsCount, 4);
-  assert.equal(afterStale.santaHatUnlocked, true);
-  assert.equal(afterStale.santaHatBubbleDismissed, true);
-  assert.equal(afterStale.wearSantaHat, true);
+  assert.equal(afterStalePreUnlock.totalSeconds, 5400);
+  assert.equal(afterStalePreUnlock.sessionsCount, 4);
+  assert.equal(afterStalePreUnlock.santaHatUnlocked, true);
+  assert.equal(afterStalePreUnlock.santaHatBubbleDismissed, true);
+  assert.equal(afterStalePreUnlock.wearSantaHat, true);
 
-  // A user action from the hydrated profile still explicitly unequips the hat.
-  const toggledOff = knitting.mergeKnittingPersisted(afterStale, { wearSantaHat: false });
-  assert.equal(toggledOff.wearSantaHat, false);
+  // Explicit user toggle off (without stale santaHatUnlocked: false) MUST honor wearSantaHat: false!
+  const afterStaleToggleOff = knitting.mergeKnittingPersisted(afterStalePreUnlock, { wearSantaHat: false });
+  assert.equal(afterStaleToggleOff.wearSantaHat, false);
 
   // Toggle wearSantaHat back on & verify localStorage persistence round-trip
   const store = new Map();
@@ -158,7 +157,7 @@ test('knittingState: monotonic merge, sticky one-time bubble dismiss, unlock tra
     },
   };
   try {
-    const toggledOn = knitting.mergeKnittingPersisted(toggledOff, { wearSantaHat: true });
+    const toggledOn = knitting.mergeKnittingPersisted(afterStaleToggleOff, { wearSantaHat: true });
     knitting.saveKnittingPersisted(toggledOn);
     const reloaded = knitting.loadKnittingPersisted();
     assert.deepEqual(reloaded, toggledOn);

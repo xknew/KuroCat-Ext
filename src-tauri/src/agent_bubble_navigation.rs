@@ -23,6 +23,11 @@ impl BubbleBounds {
     }
 }
 
+pub(crate) fn sanitize_bounds(bounds: Vec<BubbleBounds>) -> Vec<BubbleBounds> {
+    // Keep every visible pill interactive; matches AgentCompanionController.MAX_BUBBLES.
+    bounds.into_iter().filter(|b| b.valid()).take(7).collect()
+}
+
 pub(crate) fn codex_url(thread_id: &str) -> Result<String, String> {
     let valid = thread_id.len() == 36 && thread_id.bytes().enumerate().all(|(i, c)| {
         if [8, 13, 18, 23].contains(&i) { c == b'-' } else { c.is_ascii_hexdigit() }
@@ -84,5 +89,23 @@ mod tests {
             let bounds = BubbleBounds { thread_id: ID.into(), left, top: 0.0, right, bottom: 30.0 };
             assert!(!bounds.valid());
         }
+    }
+
+    #[test]
+    fn every_visible_chat_keeps_its_hit_region_and_invalid_regions_use_no_slots() {
+        let bounds: Vec<_> = (0..9).map(|i| BubbleBounds {
+            thread_id: format!("01a23aef-6827-7303-8dd6-{:012x}", i),
+            left: 10.0, top: i as f64 * 30.0, right: 240.0, bottom: (i + 1) as f64 * 30.0,
+        }).collect();
+        let mut incoming = vec![BubbleBounds { thread_id: "invalid".into(), ..bounds[0].clone() }];
+        incoming.extend(bounds.clone());
+        let installed = sanitize_bounds(incoming);
+        assert_eq!(installed.len(), 7);
+        for (i, expected) in bounds.iter().take(7).enumerate() {
+            let hit = installed.iter().find(|b| b.contains(120.0, i as f64 * 30.0 + 15.0));
+            assert_eq!(hit.map(|b| b.thread_id.as_str()), Some(expected.thread_id.as_str()));
+        }
+        assert!(!installed.iter().any(|b| b.contains(120.0, 225.0)));
+        assert!(sanitize_bounds(Vec::new()).is_empty());
     }
 }
