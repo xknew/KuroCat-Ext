@@ -40,6 +40,33 @@ pub(crate) fn open_conversation(thread_id: &str) -> Result<(), String> {
     let url = codex_url(thread_id)?;
     #[cfg(windows)]
     {
+        // The WindowsApps execution alias can activate a separate Codex instance.
+        // Launch the running client's actual executable so Electron forwards the URI
+        // through that client's single-instance handler instead.
+        if let Some(executable) = running_codex_executable() {
+            return std::process::Command::new(executable)
+                .arg(&url)
+                .spawn()
+                .map(|_| ())
+                .map_err(|error| format!("无法打开运行中的 Codex：{error}"));
+        }
+
+        // Cold start only: the alias avoids stale URI associations opening a browser.
+        if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA") {
+            let app_alias = std::path::PathBuf::from(local_app_data)
+                .join("Microsoft")
+                .join("WindowsApps")
+                .join("chatgpt-desktop.exe");
+            if app_alias.exists()
+                && std::process::Command::new(app_alias)
+                    .arg(&url)
+                    .spawn()
+                    .is_ok()
+            {
+                return Ok(());
+            }
+        }
+
         use std::ptr::{null, null_mut};
         use windows_sys::Win32::UI::Shell::ShellExecuteW;
         use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
@@ -58,6 +85,64 @@ pub(crate) fn open_conversation(thread_id: &str) -> Result<(), String> {
     }
 }
 
+#[cfg(windows)]
+fn running_codex_executable() -> Option<std::path::PathBuf> {
+    use windows_sys::Win32::Foundation::{CloseHandle, BOOL, HWND, LPARAM};
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetClassNameW, GetWindowThreadProcessId,
+    };
+
+    unsafe extern "system" fn find_codex(hwnd: HWND, data: LPARAM) -> BOOL {
+        let result = &mut *(data as *mut Option<std::path::PathBuf>);
+        let mut class = [0u16; 64];
+        let length = GetClassNameW(hwnd, class.as_mut_ptr(), class.len() as i32);
+        if length <= 0
+            || String::from_utf16_lossy(&class[..length as usize]) != "Chrome_WidgetWin_1"
+        {
+            return 1;
+        }
+        let mut process_id = 0;
+        GetWindowThreadProcessId(hwnd, &mut process_id);
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, process_id);
+        if process.is_null() {
+            return 1;
+        }
+        let mut buffer = [0u16; 32768];
+        let mut size = buffer.len() as u32;
+        let found = QueryFullProcessImageNameW(process, 0, buffer.as_mut_ptr(), &mut size);
+        CloseHandle(process);
+        if found == 0 {
+            return 1;
+        }
+        use std::os::windows::ffi::OsStringExt;
+        let path = std::path::PathBuf::from(std::ffi::OsString::from_wide(&buffer[..size as usize]));
+        if is_packaged_codex_executable(&path) {
+            *result = Some(path);
+            return 0;
+        }
+        1
+    }
+
+    let mut result: Option<std::path::PathBuf> = None;
+    unsafe { EnumWindows(Some(find_codex), (&mut result as *mut _) as LPARAM); }
+    result
+}
+
+#[cfg(windows)]
+fn is_packaged_codex_executable(path: &std::path::Path) -> bool {
+    let name = path.file_name().and_then(|value| value.to_str()).unwrap_or("");
+    let app = path.parent();
+    let app_name = app.and_then(|value| value.file_name()).and_then(|value| value.to_str()).unwrap_or("");
+    let package_name = app.and_then(|value| value.parent()).and_then(|value| value.file_name())
+        .and_then(|value| value.to_str()).unwrap_or("");
+    (name.eq_ignore_ascii_case("ChatGPT.exe") || name.eq_ignore_ascii_case("Codex.exe"))
+        && app_name.eq_ignore_ascii_case("app")
+        && package_name.to_ascii_lowercase().starts_with("openai.codex_")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -69,6 +154,23 @@ mod tests {
         for value in [format!("{ID}?prompt=run"), format!("{ID}\0"), "cmd.exe".into(),
             format!("codex://threads/{ID}"), "同名聊天".into()] {
             assert!(codex_url(&value).is_err(), "{value}");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn resolves_the_packaged_client_instead_of_its_execution_alias() {
+        use std::path::Path;
+        assert!(is_packaged_codex_executable(Path::new(
+            r"C:\Program Files\WindowsApps\OpenAI.Codex_26.1209.5187.0_x64__2p2nqsd0c76g0\app\ChatGPT.exe"
+        )));
+        for path in [
+            r"C:\Users\Example\AppData\Local\Microsoft\WindowsApps\chatgpt-desktop.exe",
+            r"C:\OtherApp\app\ChatGPT.exe",
+            r"C:\WindowsApps\OpenAI.CodexPrimaryRuntime.v26\app\ChatGPT.exe",
+            r"C:\WindowsApps\OpenAI.Codex_26\app\unrelated.exe",
+        ] {
+            assert!(!is_packaged_codex_executable(Path::new(path)), "{path}");
         }
     }
 
